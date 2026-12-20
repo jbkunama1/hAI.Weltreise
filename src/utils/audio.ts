@@ -2,7 +2,7 @@
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  public muted = true;
 
   private getContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;

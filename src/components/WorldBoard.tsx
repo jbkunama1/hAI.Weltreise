@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo';
 import * as topojson from 'topojson-client';
 import type { Topology, GeometryCollection } from 'topojson-specification';
@@ -9,11 +9,23 @@ import {
   AIR_ROUTES,
   CITIES,
   CITY_BY_ID,
+  City,
   GRID_COLS,
   GRID_ROWS,
+  MoveOption,
   ROUTES,
-} from '../data/worldData';
-import { City, MoveOption, Player } from '../types/game';
+} from '../../shared/engine';
+
+export interface BoardPlayerView {
+  id: string;
+  name: string;
+  colorHex: string;
+  colorGlyph: string;
+  currentCityId: string;
+  homeCityId: string;
+  allTargetsCompleted: boolean;
+  targetCityIds?: string[];
+}
 
 const MAP_W = 1200;
 const MAP_H = 620;
@@ -24,32 +36,359 @@ const PAD_BOTTOM = 24;
 const INNER_W = MAP_W - PAD_LEFT - PAD_RIGHT;
 const INNER_H = MAP_H - PAD_TOP - PAD_BOTTOM;
 
+const COL_STEP = INNER_W / GRID_COLS.length;
+const ROW_STEP = INNER_H / GRID_ROWS.length;
+
+interface PrecomputedRoute {
+  key: string;
+  from: string;
+  to: string;
+  isSea?: boolean;
+  paths: string[];
+}
+
+function buildEdgePath(
+  cityCoords: Record<string, [number, number]>,
+  fromId: string,
+  toId: string,
+  curved = false,
+  isDateline = false
+): string[] {
+  const [x1, y1] = cityCoords[fromId];
+  const [x2, y2] = cityCoords[toId];
+
+  if (isDateline || Math.abs(x2 - x1) > INNER_W * 0.6) {
+    const leftPt = x1 < x2 ? [x1, y1] : [x2, y2];
+    const rightPt = x1 < x2 ? [x2, y2] : [x1, y1];
+    const midY = (leftPt[1] + rightPt[1]) / 2;
+    return [
+      `M ${leftPt[0]} ${leftPt[1]} Q ${(leftPt[0] + PAD_LEFT) / 2} ${midY - 12} ${PAD_LEFT} ${midY}`,
+      `M ${rightPt[0]} ${rightPt[1]} Q ${(rightPt[0] + PAD_LEFT + INNER_W) / 2} ${midY - 12} ${PAD_LEFT + INNER_W} ${midY}`,
+    ];
+  }
+
+  if (!curved) {
+    return [`M ${x1} ${y1} L ${x2} ${y2}`];
+  }
+
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  const lift = Math.min(54, dist * 0.19);
+  const cx = mx - (dy / (dist || 1)) * lift * 0.25;
+  const cy = my - lift;
+  return [`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`];
+}
+
+// Statische Hintergrund-Ebene: Kontinente, Gradnetz, Planquadrate, Kompass und Land/See-Routen.
+// Wird per React.memo komplett vor Re-Renders bei Figurenbewegung oder Hover geschützt.
+const StaticAtlasLayer = React.memo<{
+  landPaths: Array<{ id: string; d: string }>;
+  graticulePath: string;
+  landSeaRoutes: PrecomputedRoute[];
+  zoomSqrt: number;
+}>(({ landPaths, graticulePath, landSeaRoutes, zoomSqrt }) => (
+  <>
+    {/* Subtle ocean graticule */}
+    <path
+      d={graticulePath}
+      fill="none"
+      stroke="rgba(190, 214, 232, 0.1)"
+      strokeWidth="0.6"
+    />
+
+    {/* Atlas reference planquadrat hairline grid */}
+    <g stroke="rgba(224, 168, 46, 0.08)" strokeWidth="0.7" strokeDasharray="3 5">
+      {GRID_COLS.slice(1).map((_, idx) => (
+        <line
+          key={`gc_${idx}`}
+          x1={PAD_LEFT + COL_STEP * (idx + 1)}
+          y1={PAD_TOP}
+          x2={PAD_LEFT + COL_STEP * (idx + 1)}
+          y2={PAD_TOP + INNER_H}
+        />
+      ))}
+      {GRID_ROWS.slice(1).map((_, idx) => (
+        <line
+          key={`gr_${idx}`}
+          x1={PAD_LEFT}
+          y1={PAD_TOP + ROW_STEP * (idx + 1)}
+          x2={PAD_LEFT + INNER_W}
+          y2={PAD_TOP + ROW_STEP * (idx + 1)}
+        />
+      ))}
+    </g>
+
+    {/* Real-world Natural Earth Continents & Country Borders */}
+    <g filter="url(#landShadow)">
+      {landPaths.map((country) => (
+        <path
+          key={country.id}
+          d={country.d}
+          fill="#ede5d4"
+          stroke="#c5b79c"
+          strokeWidth={0.55 / zoomSqrt}
+          strokeLinejoin="round"
+        />
+      ))}
+    </g>
+
+    {/* Vintage Compass Rose in South Pacific */}
+    <g transform="translate(115, 480)" opacity="0.45">
+      <circle cx="0" cy="0" r="24" fill="none" stroke="#cfdce6" strokeWidth="0.9" />
+      <circle cx="0" cy="0" r="18" fill="none" stroke="#cfdce6" strokeWidth="0.5" strokeDasharray="2 2" />
+      <polygon points="0,-28 4,-4 0,0 -4,-4" fill="#e0a82e" />
+      <polygon points="0,28 4,4 0,0 -4,4" fill="#cfdce6" />
+      <polygon points="28,0 4,4 0,0 4,-4" fill="#cfdce6" />
+      <polygon points="-28,0 -4,4 0,0 -4,-4" fill="#cfdce6" />
+      <text x="0" y="-33" textAnchor="middle" fill="#e0a82e" fontSize="9" fontFamily="var(--font-mono)" fontWeight="600">
+        N
+      </text>
+    </g>
+
+    {/* Land & Sea Routes */}
+    <g pointerEvents="none">
+      {landSeaRoutes.map((route) =>
+        route.paths.map((d, i) => (
+          <path
+            key={`${route.key}_${i}`}
+            d={d}
+            fill="none"
+            stroke={route.isSea ? 'rgba(246, 239, 224, 0.42)' : 'rgba(138, 49, 43, 0.62)'}
+            strokeWidth={(route.isSea ? 1.15 : 1.35) / zoomSqrt}
+            strokeDasharray={route.isSea ? '3 3' : undefined}
+            strokeLinecap="round"
+          />
+        ))
+      )}
+    </g>
+  </>
+));
+
+const AirRoutesLayer = React.memo<{
+  airRoutes: PrecomputedRoute[];
+  isFlightMode: boolean;
+  currentCityId: string;
+  zoomSqrt: number;
+}>(({ airRoutes, isFlightMode, currentCityId, zoomSqrt }) => (
+  <g pointerEvents="none">
+    {airRoutes.map((route) => {
+      const isActiveFromHere =
+        isFlightMode && (route.from === currentCityId || route.to === currentCityId);
+      return route.paths.map((d, i) => (
+        <path
+          key={`${route.key}_${i}`}
+          d={d}
+          fill="none"
+          stroke={isActiveFromHere ? '#f5c249' : '#e0a82e'}
+          strokeWidth={(isActiveFromHere ? 2.4 : 0.95) / zoomSqrt}
+          strokeOpacity={isActiveFromHere ? 0.95 : isFlightMode ? 0.14 : 0.36}
+          strokeDasharray={isActiveFromHere ? '6 4' : '4 4'}
+        />
+      ));
+    })}
+  </g>
+));
+
+interface CityNodeProps {
+  city: City;
+  cx: number;
+  cy: number;
+  zoom: number;
+  beamerMode: boolean;
+  isReachable: boolean;
+  isFlightMode: boolean;
+  isMyTarget: boolean;
+  isMyHomeGoal: boolean;
+  isFocused: boolean;
+  isHovered: boolean;
+  hasSelectableOpponent: boolean;
+  onMouseEnter: (cityId: string) => void;
+  onMouseLeave: (cityId: string) => void;
+  onClick: (cityId: string, e: React.MouseEvent<SVGGElement>) => void;
+}
+
+const CityNode = React.memo<CityNodeProps>(
+  ({
+    city,
+    cx,
+    cy,
+    zoom,
+    beamerMode,
+    isReachable,
+    isFlightMode,
+    isMyTarget,
+    isMyHomeGoal,
+    isFocused,
+    isHovered,
+    hasSelectableOpponent,
+    onMouseEnter,
+    onMouseLeave,
+    onClick,
+  }) => {
+    const region = REGION_META[city.region];
+    const radius = city.isAirport ? 5.6 : 4.4;
+    const [dx, dy] = city.labelOffset ?? [0, -9];
+    const zoomSqrt = Math.sqrt(zoom);
+
+    return (
+      <g
+        transform={`translate(${cx}, ${cy})`}
+        className="cursor-pointer"
+        onMouseEnter={() => onMouseEnter(city.id)}
+        onMouseLeave={() => onMouseLeave(city.id)}
+        onClick={(e) => onClick(city.id, e)}
+      >
+        {/* Generous invisible hit area for effortless touch/mouse targeting */}
+        <circle cx="0" cy="0" r={12 / zoomSqrt} fill="transparent" />
+
+        {/* Target / Home pulse ring */}
+        {(isMyTarget || isMyHomeGoal || isFocused) && (
+          <circle
+            cx="0"
+            cy="0"
+            r={isMyHomeGoal ? 12 : 10.5}
+            fill="none"
+            stroke={isMyHomeGoal ? '#ffd166' : region.hex}
+            strokeWidth={2 / zoomSqrt}
+            className="animate-target-ring"
+          />
+        )}
+
+        {/* Reachable move halo */}
+        {isReachable && (
+          <circle
+            cx="0"
+            cy="0"
+            r={isFlightMode ? 10.5 : 9.2}
+            fill={isFlightMode ? 'rgba(224, 168, 46, 0.34)' : 'rgba(255, 209, 102, 0.34)'}
+            stroke={isFlightMode ? '#f5c249' : '#ffd166'}
+            strokeWidth={1.8 / zoomSqrt}
+          />
+        )}
+
+        {/* Action target opponent halo */}
+        {hasSelectableOpponent && (
+          <circle
+            cx="0"
+            cy="0"
+            r="12"
+            fill="rgba(168, 85, 247, 0.28)"
+            stroke="#d8b4fe"
+            strokeWidth={2 / zoomSqrt}
+            className="animate-target-ring"
+          />
+        )}
+
+        {/* City Base Dot */}
+        <circle
+          cx="0"
+          cy="0"
+          r={(isHovered || isReachable ? radius + 1.1 : radius) / Math.pow(zoom, 0.25)}
+          fill={region.hex}
+          stroke={isMyTarget || isMyHomeGoal ? '#ffd166' : '#fffdf7'}
+          strokeWidth={(isMyTarget || isMyHomeGoal ? 2.1 : 1.4) / Math.pow(zoom, 0.35)}
+        />
+
+        {/* Airport inner white dot */}
+        {city.isAirport && (
+          <circle cx="0" cy="0" r={1.7 / Math.pow(zoom, 0.25)} fill="#fffdf7" />
+        )}
+
+        {/* City Name Label */}
+        <text
+          x={dx / Math.pow(zoom, 0.15)}
+          y={dy / Math.pow(zoom, 0.15)}
+          textAnchor={city.labelAnchor ?? 'middle'}
+          fontSize={
+            (beamerMode
+              ? isReachable || isHovered
+                ? 12.2
+                : 10.2
+              : isMyTarget || isMyHomeGoal || isReachable || isHovered
+              ? 9.8
+              : 8.1) / Math.pow(zoom, 0.32)
+          }
+          fontWeight={beamerMode || isMyTarget || isMyHomeGoal || isReachable || isHovered ? 700 : 600}
+          fontFamily="var(--font-sans)"
+          fill={isMyTarget || isMyHomeGoal || isReachable ? '#fff7e2' : '#f2ede2'}
+          stroke="#0d1e2d"
+          strokeWidth={(beamerMode ? 3.2 : 2.8) / Math.pow(zoom, 0.32)}
+          paintOrder="stroke fill"
+          pointerEvents="none"
+        >
+          {city.name}
+        </text>
+      </g>
+    );
+  }
+);
+
+const AtlasFrameGridLabels = React.memo(() => (
+  <g fontFamily="var(--font-mono)" fontSize="10.5" fill="#9fb2c2" fontWeight="500">
+    {GRID_COLS.map((col, idx) => (
+      <React.Fragment key={col}>
+        <text x={PAD_LEFT + COL_STEP * idx + COL_STEP / 2} y="16" textAnchor="middle">
+          {col}
+        </text>
+        <text x={PAD_LEFT + COL_STEP * idx + COL_STEP / 2} y={MAP_H - 9} textAnchor="middle">
+          {col}
+        </text>
+      </React.Fragment>
+    ))}
+    {GRID_ROWS.map((row, idx) => (
+      <React.Fragment key={row}>
+        <text x="15" y={PAD_TOP + ROW_STEP * idx + ROW_STEP / 2 + 4} textAnchor="middle">
+          {row}
+        </text>
+        <text
+          x={MAP_W - 12}
+          y={PAD_TOP + ROW_STEP * idx + ROW_STEP / 2 + 4}
+          textAnchor="middle"
+        >
+          {row}
+        </text>
+      </React.Fragment>
+    ))}
+  </g>
+));
+
 interface WorldBoardProps {
-  players: Player[];
-  currentPlayer: Player;
+  players: BoardPlayerView[];
+  currentPlayer: BoardPlayerView;
+  targetCityIds?: string[];
   reachableMoves: MoveOption[];
   isFlightMode: boolean;
-  isActionBesuchMode: boolean;
+  isActionBlitzbesuchMode: boolean;
   isActionEinladungMode: boolean;
   showTargetHints: boolean;
   focusedCityId: string | null;
+  beamerMode?: boolean;
+  compactMobile?: boolean;
   onSelectDestination: (move: MoveOption) => void;
   onSelectPlayerTarget: (playerId: string) => void;
   onCityInspect: (city: City) => void;
+  onSelfCityTap?: () => void;
 }
 
-export const WorldBoard: React.FC<WorldBoardProps> = ({
+export const WorldBoard: React.FC<WorldBoardProps> = React.memo(({
   players,
   currentPlayer,
+  targetCityIds,
   reachableMoves,
   isFlightMode,
-  isActionBesuchMode,
+  isActionBlitzbesuchMode,
   isActionEinladungMode,
   showTargetHints,
   focusedCityId,
+  beamerMode = false,
+  compactMobile = false,
   onSelectDestination,
   onSelectPlayerTarget,
   onCityInspect,
+  onSelfCityTap,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -60,8 +399,8 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number; moved: boolean } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  // Build Natural Earth projection and TopoJSON countries once
-  const { projection, landPaths, graticulePath, cityCoords } = useMemo(() => {
+  // Build Natural Earth projection, TopoJSON countries, and all static routes once
+  const { landPaths, graticulePath, cityCoords, landSeaRoutes, airRoutes } = useMemo(() => {
     const topo = worldAtlas as unknown as Topology<{ countries: GeometryCollection }>;
     const countries = topojson.feature(topo, topo.objects.countries);
 
@@ -81,57 +420,41 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
       coords[c.id] = p ? [p[0], p[1]] : [0, 0];
     }
 
+    const staticLandSea: PrecomputedRoute[] = ROUTES.map((route) => ({
+      key: `rt_${route.from}_${route.to}`,
+      from: route.from,
+      to: route.to,
+      isSea: route.isSea,
+      paths: buildEdgePath(coords, route.from, route.to, false, route.isDateline),
+    }));
+
+    const staticAir: PrecomputedRoute[] = AIR_ROUTES.map((route) => ({
+      key: `air_${route.from}_${route.to}`,
+      from: route.from,
+      to: route.to,
+      paths: buildEdgePath(coords, route.from, route.to, true, route.isDateline),
+    }));
+
     return {
-      projection: proj,
       landPaths: paths,
       graticulePath: pathGen(geoGraticule10()) ?? '',
       cityCoords: coords,
+      landSeaRoutes: staticLandSea,
+      airRoutes: staticAir,
     };
   }, []);
 
-  // Build smooth curved path for route lines, splitting nicely if edge wraps across the Pacific dateline
-  const renderEdgePath = (fromId: string, toId: string, curved = false, isDateline = false): string[] => {
-    const [x1, y1] = cityCoords[fromId];
-    const [x2, y2] = cityCoords[toId];
-
-    if (isDateline || Math.abs(x2 - x1) > INNER_W * 0.6) {
-      // Draw two short exit stubs toward left & right atlas borders
-      const leftPt = x1 < x2 ? [x1, y1] : [x2, y2];
-      const rightPt = x1 < x2 ? [x2, y2] : [x1, y1];
-      const midY = (leftPt[1] + rightPt[1]) / 2;
-      return [
-        `M ${leftPt[0]} ${leftPt[1]} Q ${(leftPt[0] + PAD_LEFT) / 2} ${midY - 12} ${PAD_LEFT} ${midY}`,
-        `M ${rightPt[0]} ${rightPt[1]} Q ${(rightPt[0] + PAD_LEFT + INNER_W) / 2} ${midY - 12} ${PAD_LEFT + INNER_W} ${midY}`,
-      ];
-    }
-
-    if (!curved) {
-      return [`M ${x1} ${y1} L ${x2} ${y2}`];
-    }
-
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2;
-    const dx = x2 - x1;
-    const dy = y2 - y1;
-    const dist = Math.hypot(dx, dy);
-    const lift = Math.min(54, dist * 0.19);
-    // Curve gently northward (upward visually)
-    const cx = mx - (dy / (dist || 1)) * lift * 0.25;
-    const cy = my - lift;
-    return [`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`];
-  };
-
-  // Lookups for active turn state
   const reachableByCity = useMemo(() => {
     const m = new Map<string, MoveOption>();
     for (const opt of reachableMoves) m.set(opt.cityId, opt);
     return m;
   }, [reachableMoves]);
 
-  const targetSet = useMemo(() => new Set(currentPlayer.targetCityIds), [currentPlayer.targetCityIds]);
+  const effectiveTargets = targetCityIds ?? currentPlayer.targetCityIds ?? [];
+  const targetSet = useMemo(() => new Set(effectiveTargets), [effectiveTargets]);
 
   const playersByCity = useMemo(() => {
-    const map: Record<string, Player[]> = {};
+    const map: Record<string, BoardPlayerView[]> = {};
     for (const p of players) {
       if (!map[p.currentCityId]) map[p.currentCityId] = [];
       map[p.currentCityId].push(p);
@@ -140,15 +463,13 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
   }, [players]);
 
   const selectableOpponentIds = useMemo(() => {
-    if (!isActionBesuchMode && !isActionEinladungMode) return new Set<string>();
+    if (!isActionBlitzbesuchMode && !isActionEinladungMode) return new Set<string>();
     return new Set(players.filter((p) => p.id !== currentPlayer.id).map((p) => p.id));
-  }, [isActionBesuchMode, isActionEinladungMode, players, currentPlayer.id]);
+  }, [isActionBlitzbesuchMode, isActionEinladungMode, players, currentPlayer.id]);
 
-  // Preview hovered move path
   const hoveredMove = hoveredCityId ? reachableByCity.get(hoveredCityId) : undefined;
   const hoveredCity = hoveredCityId ? CITY_BY_ID[hoveredCityId] : null;
 
-  // Clamp panning cleanly inside the atlas frame
   const clampPan = (nx: number, ny: number, z: number) => {
     const maxX = ((z - 1) * MAP_W) / 2;
     const maxY = ((z - 1) * MAP_H) / 2;
@@ -224,7 +545,6 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
     setPan({ x: 0, y: 0 });
   };
 
-  // Focus gently on a requested city from the player's card hand
   React.useEffect(() => {
     if (!focusedCityId || !cityCoords[focusedCityId]) return;
     const [cx, cy] = cityCoords[focusedCityId];
@@ -235,15 +555,55 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
     setPan(clampPan(desiredPanX, desiredPanY, targetZoom));
   }, [focusedCityId, cityCoords]);
 
-  // Compute grid cell lines for outer atlas markings
-  const colStep = INNER_W / GRID_COLS.length;
-  const rowStep = INNER_H / GRID_ROWS.length;
+  const handleCityMouseEnter = useCallback((cityId: string) => {
+    setHoveredCityId(cityId);
+  }, []);
 
-  // Transform around center of SVG
+  const handleCityMouseLeave = useCallback((cityId: string) => {
+    setHoveredCityId((prev) => (prev === cityId ? null : prev));
+  }, []);
+
+  const handleCityClick = useCallback(
+    (cityId: string, e: React.MouseEvent<SVGGElement>) => {
+      e.stopPropagation();
+      if (dragStartRef.current?.moved) return;
+      const occupants = playersByCity[cityId] ?? [];
+      const selectableOpponent = occupants.find((p) => selectableOpponentIds.has(p.id));
+      const moveOpt = reachableByCity.get(cityId);
+
+      if (selectableOpponent) {
+        onSelectPlayerTarget(selectableOpponent.id);
+      } else if (moveOpt) {
+        onSelectDestination(moveOpt);
+      } else if (
+        !isFlightMode &&
+        reachableMoves.length > 0 &&
+        cityId === currentPlayer.currentCityId &&
+        onSelfCityTap
+      ) {
+        onSelfCityTap();
+      } else {
+        const city = CITY_BY_ID[cityId];
+        if (city) onCityInspect(city);
+      }
+    },
+    [
+      currentPlayer.currentCityId,
+      isFlightMode,
+      onCityInspect,
+      onSelectDestination,
+      onSelectPlayerTarget,
+      onSelfCityTap,
+      playersByCity,
+      reachableByCity,
+      reachableMoves.length,
+      selectableOpponentIds,
+    ]
+  );
+
+  // Quantize zoomSqrt smoothly for stroke widths in memoized layers
+  const zoomSqrt = Math.sqrt(zoom);
   const mapTransform = `translate(${MAP_W / 2 + pan.x}, ${MAP_H / 2 + pan.y}) scale(${zoom}) translate(${-MAP_W / 2}, ${-MAP_H / 2})`;
-
-  // Unused projection warning guard
-  void projection;
 
   const activeTooltipPos = useMemo(() => {
     if (!hoveredCity) return null;
@@ -289,150 +649,44 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
         <rect x="0" y="0" width={MAP_W} height={MAP_H} fill="#0c1823" />
 
         {/* Atlas Planquadrat Frame Labels (A–H, 1–5) */}
-        <g fontFamily="var(--font-mono)" fontSize="10.5" fill="#9fb2c2" fontWeight="500">
-          {GRID_COLS.map((col, idx) => (
-            <React.Fragment key={col}>
-              <text x={PAD_LEFT + colStep * idx + colStep / 2} y="16" textAnchor="middle">
-                {col}
-              </text>
-              <text x={PAD_LEFT + colStep * idx + colStep / 2} y={MAP_H - 9} textAnchor="middle">
-                {col}
-              </text>
-            </React.Fragment>
-          ))}
-          {GRID_ROWS.map((row, idx) => (
-            <React.Fragment key={row}>
-              <text x="15" y={PAD_TOP + rowStep * idx + rowStep / 2 + 4} textAnchor="middle">
-                {row}
-              </text>
-              <text
-                x={MAP_W - 12}
-                y={PAD_TOP + rowStep * idx + rowStep / 2 + 4}
-                textAnchor="middle"
-              >
-                {row}
-              </text>
-            </React.Fragment>
-          ))}
-        </g>
+        <AtlasFrameGridLabels />
 
         {/* Clipped Zoomable Map Area */}
         <g clipPath="url(#atlasFrameClip)">
           <rect x={PAD_LEFT} y={PAD_TOP} width={INNER_W} height={INNER_H} fill="url(#oceanGlow)" />
 
           <g transform={mapTransform}>
-            {/* Subtle ocean graticule */}
-            <path
-              d={graticulePath}
-              fill="none"
-              stroke="rgba(190, 214, 232, 0.1)"
-              strokeWidth="0.6"
+            {/* Memoized Static Map & Land/Sea Routes (never re-renders on pawn moves!) */}
+            <StaticAtlasLayer
+              landPaths={landPaths}
+              graticulePath={graticulePath}
+              landSeaRoutes={landSeaRoutes}
+              zoomSqrt={zoomSqrt}
             />
 
-            {/* Atlas reference planquadrat hairline grid */}
-            <g stroke="rgba(224, 168, 46, 0.08)" strokeWidth="0.7" strokeDasharray="3 5">
-              {GRID_COLS.slice(1).map((_, idx) => (
-                <line
-                  key={`gc_${idx}`}
-                  x1={PAD_LEFT + colStep * (idx + 1)}
-                  y1={PAD_TOP}
-                  x2={PAD_LEFT + colStep * (idx + 1)}
-                  y2={PAD_TOP + INNER_H}
-                />
-              ))}
-              {GRID_ROWS.slice(1).map((_, idx) => (
-                <line
-                  key={`gr_${idx}`}
-                  x1={PAD_LEFT}
-                  y1={PAD_TOP + rowStep * (idx + 1)}
-                  x2={PAD_LEFT + INNER_W}
-                  y2={PAD_TOP + rowStep * (idx + 1)}
-                />
-              ))}
-            </g>
-
-            {/* Real-world Natural Earth Continents & Country Borders */}
-            <g filter="url(#landShadow)">
-              {landPaths.map((country) => (
-                <path
-                  key={country.id}
-                  d={country.d}
-                  fill="#ede5d4"
-                  stroke="#c5b79c"
-                  strokeWidth={0.55 / Math.sqrt(zoom)}
-                  strokeLinejoin="round"
-                />
-              ))}
-            </g>
-
-            {/* Vintage Compass Rose in South Pacific */}
-            <g transform="translate(115, 480)" opacity="0.45">
-              <circle cx="0" cy="0" r="24" fill="none" stroke="#cfdce6" strokeWidth="0.9" />
-              <circle cx="0" cy="0" r="18" fill="none" stroke="#cfdce6" strokeWidth="0.5" strokeDasharray="2 2" />
-              <polygon points="0,-28 4,-4 0,0 -4,-4" fill="#e0a82e" />
-              <polygon points="0,28 4,4 0,0 -4,4" fill="#cfdce6" />
-              <polygon points="28,0 4,4 0,0 4,-4" fill="#cfdce6" />
-              <polygon points="-28,0 -4,4 0,0 -4,-4" fill="#cfdce6" />
-              <text x="0" y="-33" textAnchor="middle" fill="#e0a82e" fontSize="9" fontFamily="var(--font-mono)" fontWeight="600">
-                N
-              </text>
-            </g>
-
-            {/* Air Routes (Fluglinien — dashed gold arcs) */}
+            {/* Air Routes Layer */}
             {(showAirRoutes || isFlightMode) && (
-              <g pointerEvents="none">
-                {AIR_ROUTES.map((route) => {
-                  const isActiveFromHere =
-                    isFlightMode &&
-                    (route.from === currentPlayer.currentCityId ||
-                      route.to === currentPlayer.currentCityId);
-                  const paths = renderEdgePath(route.from, route.to, true, route.isDateline);
-                  return paths.map((d, i) => (
-                    <path
-                      key={`air_${route.from}_${route.to}_${i}`}
-                      d={d}
-                      fill="none"
-                      stroke={isActiveFromHere ? '#f5c249' : '#e0a82e'}
-                      strokeWidth={(isActiveFromHere ? 2.4 : 0.95) / Math.sqrt(zoom)}
-                      strokeOpacity={isActiveFromHere ? 0.95 : isFlightMode ? 0.14 : 0.36}
-                      strokeDasharray={isActiveFromHere ? '6 4' : '4 4'}
-                    />
-                  ));
-                })}
-              </g>
+              <AirRoutesLayer
+                airRoutes={airRoutes}
+                isFlightMode={isFlightMode}
+                currentCityId={currentPlayer.currentCityId}
+                zoomSqrt={zoomSqrt}
+              />
             )}
-
-            {/* Land & Sea Routes (Classic Weltreise crimson-umber network) */}
-            <g pointerEvents="none">
-              {ROUTES.map((route) => {
-                const paths = renderEdgePath(route.from, route.to, false, route.isDateline);
-                return paths.map((d, i) => (
-                  <path
-                    key={`rt_${route.from}_${route.to}_${i}`}
-                    d={d}
-                    fill="none"
-                    stroke={route.isSea ? 'rgba(246, 239, 224, 0.42)' : 'rgba(138, 49, 43, 0.62)'}
-                    strokeWidth={(route.isSea ? 1.15 : 1.35) / Math.sqrt(zoom)}
-                    strokeDasharray={route.isSea ? '3 3' : undefined}
-                    strokeLinecap="round"
-                  />
-                ));
-              })}
-            </g>
 
             {/* Hovered Move Path Preview */}
             {hoveredMove && hoveredMove.path.length >= 2 && (
               <g pointerEvents="none">
                 {hoveredMove.path.slice(0, -1).map((cid, idx) => {
                   const nextId = hoveredMove.path[idx + 1];
-                  const paths = renderEdgePath(cid, nextId, Boolean(hoveredMove.viaFlight));
+                  const paths = buildEdgePath(cityCoords, cid, nextId, Boolean(hoveredMove.viaFlight));
                   return paths.map((d, pi) => (
                     <path
                       key={`hp_${cid}_${nextId}_${pi}`}
                       d={d}
                       fill="none"
                       stroke="#ffd166"
-                      strokeWidth={3.4 / Math.sqrt(zoom)}
+                      strokeWidth={3.4 / zoomSqrt}
                       strokeLinecap="round"
                       strokeOpacity={0.95}
                     />
@@ -464,118 +718,31 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
             {/* Cities Layer */}
             {CITIES.map((city) => {
               const [cx, cy] = cityCoords[city.id];
-              const region = REGION_META[city.region];
-              const moveOpt = reachableByCity.get(city.id);
-              const isReachable = Boolean(moveOpt);
-              const isMyTarget = showTargetHints && targetSet.has(city.id);
-              const isMyHomeGoal =
-                showTargetHints && currentPlayer.allTargetsCompleted && city.id === currentPlayer.homeCityId;
-              const isFocused = focusedCityId === city.id;
-              const isHovered = hoveredCityId === city.id;
               const occupants = playersByCity[city.id] ?? [];
-              const selectableOpponent = occupants.find((p) => selectableOpponentIds.has(p.id));
-              const isInteractive = isReachable || Boolean(selectableOpponent);
-
-              const radius = city.isAirport ? 5.6 : 4.4;
-              const [dx, dy] = city.labelOffset ?? [0, -9];
-
+              const hasSelectableOpponent = occupants.some((p) => selectableOpponentIds.has(p.id));
               return (
-                <g
+                <CityNode
                   key={city.id}
-                  transform={`translate(${cx}, ${cy})`}
-                  className={isInteractive ? 'cursor-pointer' : 'cursor-pointer'}
-                  onMouseEnter={() => setHoveredCityId(city.id)}
-                  onMouseLeave={() => setHoveredCityId((prev) => (prev === city.id ? null : prev))}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (dragStartRef.current?.moved) return;
-                    if (selectableOpponent) {
-                      onSelectPlayerTarget(selectableOpponent.id);
-                    } else if (moveOpt) {
-                      onSelectDestination(moveOpt);
-                    } else {
-                      onCityInspect(city);
-                    }
-                  }}
-                >
-                  {/* Generous invisible hit area for effortless touch/mouse targeting */}
-                  <circle cx="0" cy="0" r={12 / Math.sqrt(zoom)} fill="transparent" />
-
-                  {/* Target / Home pulse ring */}
-                  {(isMyTarget || isMyHomeGoal || isFocused) && (
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={isMyHomeGoal ? 12 : 10.5}
-                      fill="none"
-                      stroke={isMyHomeGoal ? '#ffd166' : region.hex}
-                      strokeWidth={2 / Math.sqrt(zoom)}
-                      className="animate-target-ring"
-                    />
-                  )}
-
-                  {/* Reachable move halo */}
-                  {isReachable && (
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={isFlightMode ? 10.5 : 9.2}
-                      fill={isFlightMode ? 'rgba(224, 168, 46, 0.34)' : 'rgba(255, 209, 102, 0.34)'}
-                      stroke={isFlightMode ? '#f5c249' : '#ffd166'}
-                      strokeWidth={1.8 / Math.sqrt(zoom)}
-                    />
-                  )}
-
-                  {/* Action target opponent halo */}
-                  {selectableOpponent && (
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="12"
-                      fill="rgba(168, 85, 247, 0.28)"
-                      stroke="#d8b4fe"
-                      strokeWidth={2 / Math.sqrt(zoom)}
-                      className="animate-target-ring"
-                    />
-                  )}
-
-                  {/* City Base Dot */}
-                  <circle
-                    cx="0"
-                    cy="0"
-                    r={(isHovered || isReachable ? radius + 1.1 : radius) / Math.pow(zoom, 0.25)}
-                    fill={region.hex}
-                    stroke={isMyTarget || isMyHomeGoal ? '#ffd166' : '#fffdf7'}
-                    strokeWidth={(isMyTarget || isMyHomeGoal ? 2.1 : 1.4) / Math.pow(zoom, 0.35)}
-                  />
-
-                  {/* Airport inner white dot */}
-                  {city.isAirport && (
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r={1.7 / Math.pow(zoom, 0.25)}
-                      fill="#fffdf7"
-                    />
-                  )}
-
-                  {/* City Name Label */}
-                  <text
-                    x={dx / Math.pow(zoom, 0.15)}
-                    y={dy / Math.pow(zoom, 0.15)}
-                    textAnchor={city.labelAnchor ?? 'middle'}
-                    fontSize={(isMyTarget || isMyHomeGoal || isReachable || isHovered ? 9.8 : 8.1) / Math.pow(zoom, 0.32)}
-                    fontWeight={isMyTarget || isMyHomeGoal || isReachable || isHovered ? 700 : 600}
-                    fontFamily="var(--font-sans)"
-                    fill={isMyTarget || isMyHomeGoal || isReachable ? '#fff7e2' : '#f2ede2'}
-                    stroke="#0d1e2d"
-                    strokeWidth={2.8 / Math.pow(zoom, 0.32)}
-                    paintOrder="stroke fill"
-                    pointerEvents="none"
-                  >
-                    {city.name}
-                  </text>
-                </g>
+                  city={city}
+                  cx={cx}
+                  cy={cy}
+                  zoom={zoom}
+                  beamerMode={beamerMode}
+                  isReachable={reachableByCity.has(city.id)}
+                  isFlightMode={isFlightMode}
+                  isMyTarget={showTargetHints && targetSet.has(city.id)}
+                  isMyHomeGoal={
+                    showTargetHints &&
+                    currentPlayer.allTargetsCompleted &&
+                    city.id === currentPlayer.homeCityId
+                  }
+                  isFocused={focusedCityId === city.id}
+                  isHovered={hoveredCityId === city.id}
+                  hasSelectableOpponent={hasSelectableOpponent}
+                  onMouseEnter={handleCityMouseEnter}
+                  onMouseLeave={handleCityMouseLeave}
+                  onClick={handleCityClick}
+                />
               );
             })}
 
@@ -706,7 +873,7 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
         <button
           type="button"
           onClick={() => setShowAirRoutes((v) => !v)}
-          className={`px-2.5 py-1.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+          className={`px-2.5 py-1.5 text-[11px] font-medium rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer whitespace-nowrap ${
             showAirRoutes
               ? 'bg-[#e0a82e]/20 text-[#f5c249]'
               : 'text-[#9eb1c0] hover:text-white'
@@ -719,7 +886,7 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
           type="button"
           onClick={zoomOut}
           aria-label="Herauszoomen"
-          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
@@ -730,7 +897,7 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
           type="button"
           onClick={zoomIn}
           aria-label="Hineinzoomen"
-          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
@@ -744,7 +911,7 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
           }}
           aria-label="Auf Spielfigur zentrieren"
           title="Auf Spielfigur zentrieren"
-          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+          className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer"
         >
           <Crosshair className="h-3.5 w-3.5" />
         </button>
@@ -754,7 +921,7 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
             onClick={resetView}
             aria-label="Ansicht zurücksetzen"
             title="Weltansicht"
-            className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer"
+            className="p-1.5 text-[#c7d5e0] hover:text-white hover:bg-white/10 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -762,25 +929,31 @@ export const WorldBoard: React.FC<WorldBoardProps> = ({
       </div>
 
       {/* Subtle Bottom-Left Map Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-4 z-10 hidden sm:flex items-center gap-3 rounded-lg bg-[#0d1c29]/85 px-3 py-1.5 text-[11px] text-[#c7d5e0] backdrop-blur-sm border border-[#2a3f52]/80">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#c83e37]" />
-          Rot (Nord)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#2e7d5b]" />
-          Grün (Mitte)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#d97724]" />
-          Orange (Süd)
-        </span>
-        <span className="text-[#4a6277]" aria-hidden="true">|</span>
-        <span className="flex items-center gap-1.5 text-[#f0d07a]">
-          <span className="inline-block h-0.5 w-4 border-t border-dashed border-[#e0a82e]" />
-          Fluglinie
-        </span>
-      </div>
+      {!compactMobile && (
+        <div
+          className={`pointer-events-none absolute bottom-3 left-4 z-10 hidden sm:flex items-center gap-3 rounded-lg bg-[#0d1c29]/85 px-3 py-1.5 text-[#c7d5e0] backdrop-blur-sm border border-[#2a3f52]/80 ${
+            beamerMode ? 'text-base gap-5 px-4 py-2' : 'text-[11px]'
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className={`${beamerMode ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} rounded-full bg-[#c83e37]`} />
+            Rot (Nord)
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className={`${beamerMode ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} rounded-full bg-[#2e7d5b]`} />
+            Grün (Mitte)
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className={`${beamerMode ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} rounded-full bg-[#d97724]`} />
+            Orange (Süd)
+          </span>
+          <span className="text-[#4a6277]" aria-hidden="true">|</span>
+          <span className="flex items-center gap-1.5 text-[#f0d07a]">
+            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#e0a82e]" />
+            Fluglinie
+          </span>
+        </div>
+      )}
     </div>
   );
-};
+});

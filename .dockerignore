@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+backups
+.git
+.env
+.env.*
+!.env.example
+.aistudio
+0
+0-shm
+0-wal
+*.db
+*.db-shm
+*.db-wal
+npm-debug.log*

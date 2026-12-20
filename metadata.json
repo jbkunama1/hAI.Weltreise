@@ -1,6 +1,6 @@
 {
-  "name": "Weltreise",
-  "description": "Das klassische Brettspiel als interaktive Onlineversion: Bereise die Welt, sammle Städtekarten in drei Regionen, nutze Flugtickets und Aktionskarten und kehre als Erster zum Startort zurück.",
+  "name": "Globetrotter",
+  "description": "Interaktives globales Brettspiel: Bereise die Welt, sammle Städtekarten in drei Regionen, nutze Flugtickets und Aktionskarten und sammle die meisten Punkte bis zur Rückkehr.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

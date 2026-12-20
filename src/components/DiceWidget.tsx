@@ -5,7 +5,7 @@ interface DiceWidgetProps {
   rolling: boolean;
   onClick?: () => void;
   disabled?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
 const PIP_POSITIONS: Record<number, [number, number][]> = {
@@ -49,7 +49,14 @@ export const DiceWidget: React.FC<DiceWidgetProps> = ({
   disabled = false,
   size = 'md',
 }) => {
-  const dim = size === 'sm' ? 'h-11 w-11' : 'h-14 w-14';
+  const dim =
+    size === 'sm'
+      ? 'h-11 w-11'
+      : size === 'lg'
+      ? 'h-20 w-20'
+      : size === 'xl'
+      ? 'h-28 w-28'
+      : 'h-14 w-14';
   const pips = value ? PIP_POSITIONS[value] : [];
 
   return (

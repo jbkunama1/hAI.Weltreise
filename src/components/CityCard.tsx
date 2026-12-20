@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { BookOpen, MapPin, Plane, RotateCcw } from 'lucide-react';
 import { GAME_ASSETS, REGION_META } from '../data/assets';
-import { City } from '../types/game';
+import { City } from '../../shared/engine';
 
 interface CityCardProps {
   city: City;
+  factOverride?: string;
+  landmarkOverride?: string;
   distance?: number;
   isHome?: boolean;
   isVisited?: boolean;
@@ -16,6 +18,8 @@ interface CityCardProps {
 
 export const CityCard: React.FC<CityCardProps> = ({
   city,
+  factOverride,
+  landmarkOverride,
   distance,
   isHome = false,
   isVisited = false,
@@ -28,6 +32,8 @@ export const CityCard: React.FC<CityCardProps> = ({
   const [imgFailed, setImgFailed] = useState(false);
   const region = REGION_META[city.region];
   const imgSrc = GAME_ASSETS.regions[city.region];
+  const displayFact = factOverride?.trim() ? factOverride : city.fact;
+  const displayLandmark = landmarkOverride?.trim() ? landmarkOverride : city.landmark;
 
   const handlePrimaryClick = () => {
     if (isSwapSelectable && onSelectSwap) {
@@ -157,7 +163,7 @@ export const CityCard: React.FC<CityCardProps> = ({
           <div className="flex flex-1 flex-col justify-between p-4">
             <div>
               <div className="text-xs text-[#596875] flex items-center justify-between gap-2">
-                <span>Wahrzeichen: {city.landmark}</span>
+                <span>Wahrzeichen: {displayLandmark}</span>
                 {city.isAirport && (
                   <span className="inline-flex items-center gap-1 font-medium text-[#9f6f0c] whitespace-nowrap">
                     <Plane className="h-3.5 w-3.5" />
@@ -165,7 +171,7 @@ export const CityCard: React.FC<CityCardProps> = ({
                   </span>
                 )}
               </div>
-              <p className="mt-2.5 text-sm leading-relaxed text-[#2c3844]">{city.fact}</p>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#2c3844]">{displayFact}</p>
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-[#e5dfd2] pt-3">
@@ -197,7 +203,7 @@ export const CityCard: React.FC<CityCardProps> = ({
             >
               {city.name}
             </h3>
-            <p className="mt-3 text-sm leading-relaxed text-[#2e3842]">{city.fact}</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#2e3842]">{displayFact}</p>
             <div className="mt-4 space-y-1.5 border-t border-[#ddd4c0] pt-3 text-xs text-[#4b5763]">
               <div className="flex justify-between gap-4">
                 <span>Land</span>

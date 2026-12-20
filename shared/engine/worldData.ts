@@ -1,4 +1,4 @@
-import { City, PlayerColorSpec, Region, RouteEdge } from '../types/game';
+import { City, PlayerColorSpec, Region, RouteEdge } from './types';
 
 export const PLAYER_COLORS: PlayerColorSpec[] = [
   { id: 'cobalt', label: 'Kobalt', hex: '#2563eb', lightHex: '#93c5fd', glyph: '●' },

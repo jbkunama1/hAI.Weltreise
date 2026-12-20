@@ -1,0 +1,238 @@
+{
+  "intro": {
+    "kicker": "Die Reise um die Welt beginnt",
+    "title": "Globetrotter",
+    "subtitle": "Entdecke 60 Metropolen über Land, Meer und interkontinentale Fluglinien.",
+    "routeCaption": "London → Kairo → Nairobi → Neu-Delhi → Tokio → Sydney → Rio de Janeiro → New York",
+    "skip": "Überspringen",
+    "enter": "Los geht's",
+    "ariaLabel": "Animiertes Titel-Intro zu Globetrotter"
+  },
+  "help": {
+    "buttonLabel": "Hilfe",
+    "buttonAriaLabel": "Hilfe und Spielregeln öffnen",
+    "badge": "Spielhilfe & Anleitung",
+    "title": "So funktioniert Globetrotter",
+    "close": "Schließen",
+    "understood": "Verstanden",
+    "tabs": [
+      {
+        "id": "spielidee",
+        "label": "Spielidee",
+        "heading": "Das Ziel deiner Weltreise",
+        "intro": "Besuche alle deine geheimen Zielstädte rund um den Globus und kehre als Erster zu deinem Heimatort zurück.",
+        "items": [
+          {
+            "title": "60 Städte in 3 Regionen",
+            "text": "Die Weltkarte umfasst 20 rote Städte (Norden), 20 grüne Städte (Mitte & Tropen) und 20 orange Städte (Süden)."
+          },
+          {
+            "title": "Geheime Zielkarten & Heimatort",
+            "text": "Im klassischen Spiel (8 Ziele) erhältst du je 3 Karten pro Region (insgesamt 9), im kurzen Spiel (5 Ziele) je 2 Karten pro Region (insgesamt 6). Eine dieser Karten wird dein Start- und Heimatort (mit Fähnchen markiert) — die übrigen 8 bzw. 5 Städte sind deine geheimen Pflichtziele."
+          },
+          {
+            "title": "Beamer + Smartphone oder Lokal",
+            "text": "Im Multiplayer sieht der Beamer nur die große Weltkarte, Fortschritte und Postkarten — deine geheimen Ziele und Aktionskarten bleiben privat auf deinem Smartphone."
+          }
+        ]
+      },
+      {
+        "id": "zugablauf",
+        "label": "Zugablauf",
+        "heading": "Was du in deinem Zug tun kannst",
+        "intro": "Zu Beginn deines Zuges wählst du genau eine der drei Möglichkeiten:",
+        "items": [
+          {
+            "title": "1. Würfeln und ziehen",
+            "text": "Würfle (1–6) und ziehe entlang der roten Land- und hellen Seerouten genau so viele Schritte weit. Ausnahme: Sobald du auf einer eigenen Zielstadt (oder nach allen Zielen auf deinem Heimatort) ankommst, darfst du dort vorzeitig anhalten."
+          },
+          {
+            "title": "Durchqueren zählt & kein Zurücklaufen",
+            "text": "Passierst du während eines Zuges eine eigene Zielstadt, wird sie sofort als besucht gewertet. Innerhalb desselben Zuges darfst du keine Stadt zweimal betreten — also nicht auf demselben Weg zurücklaufen."
+          },
+          {
+            "title": "Besetzte Städte",
+            "text": "Du kannst über besetzte Städte hinwegziehen, aber nur dann auf ihnen stehen bleiben, wenn es eine deiner eigenen Zielstädte oder dein Heimatort (bei der Heimkehr) ist."
+          },
+          {
+            "title": "2. Flugticket einlösen (statt Würfeln)",
+            "text": "Stehst du auf einer Stadt mit weißem Flughafen-Punkt, kannst du statt zu würfeln 1 Flugticket abgeben und direkt über eine goldene gestrichelte Fluglinie fliegen. Das beendet deinen Zug."
+          },
+          {
+            "title": "3. Aktionskarte spielen (statt Würfeln)",
+            "text": "Du kannst vor dem Würfeln eine Aktionskarte ausspielen. Auch eine Aktionskarte beendet deinen Zug direkt — du würfelst danach nicht zusätzlich."
+          }
+        ]
+      },
+      {
+        "id": "aktionskarten",
+        "label": "Aktionskarten",
+        "heading": "Die drei Aktionskarten",
+        "intro": "Jeder Spieler startet mit 3 zufälligen Aktionskarten. Jede Karte wird anstelle des Würfelns gespielt und beendet den Zug.",
+        "items": [
+          {
+            "title": "Blitzbesuch",
+            "text": "Springe sofort in die aktuelle Stadt eines gewählten Mitspielers. Liegt dort eines deiner offenen Pflichtziele (oder nach allen Zielen dein Heimatort), wird es sofort gewertet."
+          },
+          {
+            "title": "Einladung",
+            "text": "Hole einen Mitspieler direkt in deine aktuelle Stadt, um ihn von seinem bisherigen Reiseweg abzulenken."
+          },
+          {
+            "title": "Zielwechsel",
+            "text": "Tausche eine deiner noch offenen Zielkarten gegen eine neue Karte derselben Regionsfarbe vom verdeckten Stapel. Die alte Karte wandert unter den Stapel zurück."
+          }
+        ]
+      },
+      {
+        "id": "punkte",
+        "label": "Punkte",
+        "heading": "Spielende & Punktewertung",
+        "intro": "Die Partie endet sofort, sobald ein Spieler alle seine Pflichtziele besucht hat und wieder auf seinem Heimatort landet.",
+        "items": [
+          {
+            "title": "+2 Punkte pro besuchtem Ziel",
+            "text": "Jede aufgedeckte Pflichtziel-Stadt bringt dir 2 Punkte."
+          },
+          {
+            "title": "+4 Bonuspunkte für die erste Heimkehr",
+            "text": "Wer als Erster nach allen Zielen seinen Heimatort erreicht, löst die Siegerehrung aus und erhält +4 Punkte."
+          },
+          {
+            "title": "+1 Punkt pro ungenutztem Flugticket",
+            "text": "Nicht verbrauchte Flugtickets (Standard: 3 zu Beginn) zählen am Ende jeweils +1 Punkt."
+          },
+          {
+            "title": "−1 Punkt pro offenem Ziel & Weltwissen-Quiz",
+            "text": "Für jede noch unbesuchte Zielkarte wird 1 Punkt abgezogen. Ist das optionale Weltwissen-Quiz aktiv, bringt jede richtige Antwort +1 Bonuspunkt (bei falscher Antwort oder Zeitablauf gibt es keinen Abzug)."
+          },
+          {
+            "title": "Wer gewinnt?",
+            "text": "Es gewinnt der Spieler mit der höchsten Gesamtpunktzahl — nicht automatisch der erste Heimkehrer! Bei Gleichstand zählt zuerst die erfolgreiche Heimkehr, danach die höhere Anzahl besuchter Ziele."
+          }
+        ]
+      },
+      {
+        "id": "faq",
+        "label": "FAQ",
+        "heading": "Häufige Fragen",
+        "intro": "Schnelle Antworten für unterwegs und am Beamer:",
+        "items": [
+          {
+            "title": "Warum kann ich nach dem Würfeln nicht in meine vorige Stadt zurück?",
+            "text": "Innerhalb eines einzelnen Zuges gilt: Keine Stadt darf zweimal betreten werden. So verhinderst du ein Hin- und Herpendeln im selben Wurf."
+          },
+          {
+            "title": "Was passiert, wenn ich mit meiner Würfelzahl nirgendwo hinziehen darf?",
+            "text": "Kann kein legaler Pfad gebildet werden (z. B. weil alle erreichbaren Endfelder besetzt sind), endet dein Zug automatisch und der nächste Spieler ist an der Reihe."
+          },
+          {
+            "title": "Kann ich im selben Zug würfeln UND eine Aktionskarte spielen?",
+            "text": "Nein. Zu Zugbeginn wählst du genau eine Option: Würfeln, 1 Flugticket einlösen oder 1 Aktionskarte spielen."
+          },
+          {
+            "title": "Was passiert, wenn ein Handy kurz die Verbindung verliert?",
+            "text": "Dein Platz bleibt über das Sitzungstoken gespeichert — lade die Seite einfach neu, um wieder einzusteigen. Läuft der 90-Sekunden-Timer ab, zieht je nach Lobby-Einstellung ein Bot oder der Zug wird übersprungen."
+          }
+        ]
+      }
+    ]
+  },
+  "tooltips": {
+    "dismiss": "Verstanden",
+    "phases": {
+      "CHOOSE_ACTION": {
+        "title": "Dein Zug beginnt",
+        "body": "Tippe auf „Würfeln“, um zu ziehen — oder nutze stattdessen ein Flugticket bzw. eine Aktionskarte (beendet den Zug)."
+      },
+      "MOVING": {
+        "title": "Ziel auf der Karte wählen",
+        "body": "Tippe auf eine golden markierte Stadt. Ziele auf dem Weg zählen mit — im selben Zug darfst du nicht zurücklaufen."
+      },
+      "FLIGHT": {
+        "title": "Flugticket einlösen",
+        "body": "Tippe auf einen der verbundenen Zielflughäfen. Der Flug kostet 1 Ticket und beendet deinen Zug."
+      },
+      "ACTION": {
+        "title": "Aktionskarte wählen",
+        "body": "Wähle ein Ziel oder einen Mitspieler für deine Karte. Aktionskarten beenden deinen Zug direkt."
+      },
+      "QUIZ": {
+        "title": "Weltwissen-Quiz",
+        "body": "Nur du siehst die 3 Antworten auf deinem Handy! Richtig gibt +1 Bonuspunkt, falsch kostet nichts."
+      }
+    }
+  },
+  "errors": {
+    "backtracking": "Im selben Zug nicht zurücklaufen — wähle eine andere Route vorwärts.",
+    "tooManySteps": "Zu viele Schritte — wähle eine Stadt innerhalb deiner gewürfelten Augenzahl.",
+    "earlyStop": "Vorzeitiges Anhalten ist nur auf einer eigenen Ziel- oder Heimatstadt erlaubt.",
+    "occupied": "Diese Stadt ist durch eine andere Figur besetzt (nur eigene Ziele dürfen dort enden).",
+    "noTickets": "Keine Flugtickets mehr übrig — würfle oder spiele eine Aktionskarte.",
+    "noAirport": "Diese Stadt hat keinen internationalen Flughafen.",
+    "wrongPhase": "Diese Aktion passt gerade nicht zur aktuellen Zugphase.",
+    "quizActive": "Bitte beantworte zuerst die laufende Weltwissen-Quizfrage.",
+    "notYourTurn": "Bitte warte — gerade ist ein anderer Spieler am Zug.",
+    "invalidFormat": "Aktion konnte nicht gelesen werden. Bitte erneut versuchen."
+  },
+  "tutorial": {
+    "badge": "Probespiel · Geführtes Tutorial",
+    "skipButton": "Tutorial überspringen",
+    "nextButton": "Weiter",
+    "finishTutorialButton": "Frei weiterspielen",
+    "endSummaryTitle": "Probespiel abgeschlossen!",
+    "endSummarySubtitle": "Du kennst jetzt alle Regeln von Globetrotter. Starte jetzt eine echte Partie mit Freunden!",
+    "playWithFriends": "Mit Freunden spielen",
+    "joinGame": "Beitreten",
+    "retryProbe": "Nochmal probespielen",
+    "steps": [
+      {
+        "step": 1,
+        "title": "1/6 · Deine geheimen Zielkarten",
+        "body": "Rechts siehst du deine 5 verkürzten Pflichtziele (Rot, Grün, Orange) sowie deinen mit Fähnchen markierten Heimatort. Besuche alle 5 Städte — die Reihenfolge bestimmst du selbst.",
+        "actionHint": "Schau dir deine Ziele rechts an und tippe auf „Weiter“."
+      },
+      {
+        "step": 2,
+        "title": "2/6 · Würfeln",
+        "body": "Dein erster Wurf ist für das Probespiel vorbereitet, damit du sofort ein Ziel erreichen kannst. Klicke jetzt auf „Würfeln“ (oder drücke die Leertaste).",
+        "actionHint": "Klicke auf „Würfeln“."
+      },
+      {
+        "step": 3,
+        "title": "3/6 · Route ziehen",
+        "body": "Auf der Weltkarte leuchten alle erreichbaren Zielstädte golden. Klicke auf die markierte Zielstadt! Tipp: Im selben Zug darfst du nicht zurücklaufen.",
+        "actionHint": "Klicke auf eine markierte Stadt auf der Karte."
+      },
+      {
+        "step": 4,
+        "title": "4/6 · Ziel erreicht!",
+        "body": "Super! Sobald du eine Zielstadt erreichst oder auf dem Weg passierst, wird sie automatisch abgehakt (+2 Punkte am Spielende). Jetzt ziehen kurz die beiden Bots.",
+        "actionHint": "Klicke auf „Weiter“ (oder schließe die Postkarte)."
+      },
+      {
+        "step": 5,
+        "title": "5/6 · Flugticket oder Aktionskarte",
+        "body": "Wenn du wieder dran bist: Statt zu würfeln kannst du an Flughäfen (weißer Punkt) 1 Flugticket einlösen oder eine deiner 3 Aktionskarten spielen. Beides beendet deinen Zug.",
+        "actionHint": "Probiere im nächsten Zug ein Flugticket / eine Aktionskarte aus oder klicke auf „Weiter“."
+      },
+      {
+        "step": 6,
+        "title": "6/6 · Siegbedingung & Wertung",
+        "body": "Sobald alle 5 Ziele besucht sind, geht es zurück zum Heimatort (+4 Bonus für den Ersten!). Es gewinnt die höchste Gesamtpunktzahl. Viel Erfolg beim Zu-Ende-Spielen!",
+        "actionHint": "Spiele diese Runde zu Ende oder starte direkt mit Freunden."
+      }
+    ]
+  },
+  "demo": {
+    "lobbyCta": "Demo-Modus starten (ohne Handys)",
+    "lobbyHint": "Steuert Mensch + Bots direkt am Beamer, um Karte, Postkarten und Quiz zu testen.",
+    "bannerBadge": "Beamer Demo-Modus",
+    "bannerHint": "Du steuerst den aktiven menschlichen Spieler direkt hier am Beamer.",
+    "rollButton": "Würfeln",
+    "flightLabel": "Flugticket",
+    "actionsLabel": "Aktionskarten",
+    "targetsLabel": "Demo-Ziele (nur im Demo-Modus sichtbar)",
+    "botTurnHint": "Bot zieht automatisch…"
+  }
+}

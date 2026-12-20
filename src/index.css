@@ -70,6 +70,39 @@
   }
 }
 
+@keyframes intro-route-draw {
+  0% {
+    stroke-dashoffset: 2600;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes intro-city-glow {
+  0%,
+  15% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  45%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes intro-logo-rise {
+  0% {
+    transform: translateY(16px) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
 .animate-dice-tumble {
   animation: dice-tumble 420ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -84,11 +117,38 @@
   animation: card-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.animate-intro-route {
+  stroke-dasharray: 2600;
+  stroke-dashoffset: 2600;
+  animation: intro-route-draw 7.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-intro-city {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: intro-city-glow 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-intro-logo {
+  animation: intro-logo-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dice-tumble,
   .animate-target-ring,
-  .animate-card-pop {
+  .animate-card-pop,
+  .animate-intro-route,
+  .animate-intro-city,
+  .animate-intro-logo {
     animation: none !important;
+  }
+  .animate-intro-route {
+    stroke-dashoffset: 0 !important;
+  }
+  .animate-intro-city {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 

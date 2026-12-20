@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
-import { BookOpen, Play, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
+import { Compass, Play, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
 import { GAME_ASSETS } from '../data/assets';
-import { PLAYER_COLORS } from '../data/worldData';
-import { BotDifficulty, GameConfig, PlayerConfig } from '../types/game';
+import { HelpButton } from './HelpModal';
+import {
+  BotDifficulty,
+  DEFAULT_STARTING_ACTIONS,
+  GAME_NAME,
+  GameConfig,
+  PLAYER_COLORS,
+  PlayerConfig,
+} from '../../shared/engine';
 
 interface TitleScreenProps {
   hasSavedGame: boolean;
   savedSummary?: string;
   onStartGame: (config: GameConfig) => void;
   onResumeGame: () => void;
+  onStartProbe?: () => void;
   onOpenRules: () => void;
 }
 
@@ -25,6 +33,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   savedSummary,
   onStartGame,
   onResumeGame,
+  onStartProbe,
   onOpenRules,
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -65,7 +74,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       players,
       cardsPerRegion,
       startingTickets,
-      startingActions: 3,
+      startingActions: DEFAULT_STARTING_ACTIONS,
       passAndPlayCurtain: humanCount >= 2 ? passAndPlayCurtain : false,
       showTargetHints,
     });
@@ -78,7 +87,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         {!heroImgFailed && (
           <img
             src={GAME_ASSETS.heroCompass}
-            alt="Weltreise Spielplan mit Kompass und Spielfiguren"
+            alt={`${GAME_NAME} Spielplan mit Kompass und Spielfiguren`}
             referrerPolicy="no-referrer"
             onError={() => setHeroImgFailed(true)}
             className="h-full w-full object-cover object-center opacity-50"
@@ -93,18 +102,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           className="text-xl font-semibold tracking-tight text-[#f7f2e7] whitespace-nowrap shrink-0"
           style={{ fontFamily: 'var(--font-display)' }}
         >
-          Weltreise
+          {GAME_NAME}
         </span>
 
-        <div className="flex items-center gap-6">
-          <button
-            type="button"
-            onClick={onOpenRules}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#d8e2ea] hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <BookOpen className="h-4 w-4" />
-            Spielregeln
-          </button>
+        <div className="flex items-center gap-4">
+          <HelpButton onClick={onOpenRules} />
         </div>
       </header>
 
@@ -152,9 +154,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
+          {onStartProbe && (
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={onStartProbe}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#e0a82e]/60 bg-[#e0a82e]/15 px-5 py-2.5 text-sm font-semibold text-[#ffd87a] hover:bg-[#e0a82e]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer"
+              >
+                <Compass className="h-4 w-4" />
+                Probespielen (Tutorial)
+              </button>
+            </div>
+          )}
+
           {/* Resume saved game button if available */}
           {hasSavedGame && (
-            <div className="mt-8 rounded-xl border border-[#e0a82e]/45 bg-[#192632]/90 p-4 backdrop-blur-sm">
+            <div className="mt-6 rounded-xl border border-[#e0a82e]/45 bg-[#192632]/90 p-4 backdrop-blur-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="text-xs font-medium text-[#e0a82e]">Gespeicherte Partie</div>
@@ -231,7 +246,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <input
                       type="text"
                       value={p.name}
-                      maxLength={22}
+                      maxLength={16}
                       onChange={(e) => updatePlayer(idx, { name: e.target.value })}
                       aria-label={`Name für Spieler ${idx + 1}`}
                       className="min-w-[120px] flex-1 rounded-md border border-transparent bg-[#0f1b26] px-2.5 py-1.5 text-sm text-[#f7f2e7] placeholder-[#6c8194] focus:border-[#e0a82e] focus:outline-none"
@@ -384,7 +399,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#e0a82e] px-7 py-3 text-sm font-semibold text-[#111820] shadow-lg transition-all duration-150 hover:bg-[#eab847] active:scale-[0.99] cursor-pointer whitespace-nowrap"
               >
                 <Play className="h-4 w-4 fill-current" />
-                Weltreise starten
+                {GAME_NAME} starten
               </button>
             </div>
           </div>

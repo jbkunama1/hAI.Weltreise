@@ -1,108 +1,23 @@
 import React from 'react';
-import { Award, CheckCircle2, Eye, Home, Play, RotateCcw, X } from 'lucide-react';
+import { Award, CheckCircle2, Eye, Home, Monitor, Play, Smartphone } from 'lucide-react';
 import { CityCard } from './CityCard';
-import { City, DiscoveredCityEvent, Player, ScoreBreakdown } from '../types/game';
+import { HelpModal } from './HelpModal';
+import { I18N } from '../i18n';
+import {
+  CITY_BY_ID,
+  City,
+  DiscoveredCityEvent,
+  GAME_NAME,
+  Player,
+  ScoreBreakdown,
+} from '../../shared/engine';
 
 interface RulesModalProps {
   onClose: () => void;
 }
 
 export const RulesModal: React.FC<RulesModalProps> = ({ onClose }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-    <div className="animate-card-pop max-h-[88vh] w-full max-w-2xl overflow-y-auto atlas-scroll rounded-2xl border border-[#344b60] bg-[#132230] p-6 text-[#e8eef3] shadow-2xl sm:p-8">
-      <div className="flex items-start justify-between gap-4 border-b border-[#253748] pb-4">
-        <div>
-          <div className="text-xs font-medium text-[#e0a82e]">Spielanleitung</div>
-          <h2
-            className="mt-1 text-2xl font-semibold text-[#faf6ed]"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            So funktioniert Weltreise
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Schließen"
-          className="rounded-lg p-2 text-[#9eb1c0] hover:bg-white/10 hover:text-white cursor-pointer"
-        >
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-
-      <div className="mt-5 space-y-5 text-sm leading-relaxed text-[#cfdbe5]">
-        <div>
-          <h3 className="font-semibold text-[#faf6ed]">1. Ziel des Spiels</h3>
-          <p className="mt-1">
-            Zu Beginn erhält jeder Spieler geheime Städtekarten aus drei Regionen:
-            <strong className="text-[#ef8a84]"> Rot (Norden)</strong>,{' '}
-            <strong className="text-[#6fcf97]">Grün (Mitte)</strong> und{' '}
-            <strong className="text-[#f3a860]">Orange (Süden)</strong>. Eine Karte bildet deinen{' '}
-            <strong>Start- und Zielort</strong> (mit Fähnchen markiert). Besuche alle übrigen
-            Pflichtstädte und kehre als Erster nach Hause zurück.
-          </p>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-[#faf6ed]">2. Dein Spielzug</h3>
-          <p className="mt-1">
-            Würfle und ziehe deine Spielfigur entlang der Land- und Seerouten bis zu der gewürfelten
-            Augenzahl. Sobald du eine eigene Zielstadt erreichst <em>oder passierst</em>, wird die
-            Städtekarte automatisch aufgedeckt und als besucht gewertet. Innerhalb eines Zuges darf
-            nicht auf derselben Strecke zurückgegangen werden.
-          </p>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-[#faf6ed]">3. Flugtickets & Fluglinien</h3>
-          <p className="mt-1">
-            Stehst du auf einer Stadt mit <strong>Flughafen-Symbol</strong> (weißer Punkt in der
-            Mitte), kannst du vor dem Würfeln <strong>1 Flugticket</strong> einlösen, um direkt über
-            eine der goldenen gestrichelten Fluglinien zu einem verbundenen Kontinent zu fliegen.
-          </p>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-[#faf6ed]">4. Aktionskarten</h3>
-          <ul className="mt-1.5 space-y-1.5 list-disc pl-5">
-            <li>
-              <strong>Besuch:</strong> Springe anstelle zu würfeln direkt in die Stadt eines
-              gewählten Mitspielers.
-            </li>
-            <li>
-              <strong>Einladung:</strong> Hole einen Mitspieler taktisch in deine Stadt und würfle
-              anschließend normal weiter.
-            </li>
-            <li>
-              <strong>Kartentausch:</strong> Tausche eine deiner offenen Zielkarten gegen eine
-              neue Karte derselben Farbe vom verdeckten Stapel.
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-[#faf6ed]">5. Spielende & Wertung</h3>
-          <p className="mt-1">
-            Sobald ein Spieler alle Pflichtziele besucht hat und wieder auf seinem Heimatort landet,
-            endet die Partie. Für jedes besuchte Ziel gibt es <strong>+2 Punkte</strong>, für die
-            erste Rückkehr nach Hause <strong>+4 Bonus-Punkte</strong>, pro ungenutztem Flugticket{' '}
-            <strong>+1 Punkt</strong> und für jede noch offene Zielkarte{' '}
-            <strong>−1 Punkt</strong>.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 flex justify-end border-t border-[#253748] pt-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg bg-[#e0a82e] px-5 py-2 text-sm font-semibold text-[#111820] hover:bg-[#eab847] transition-colors cursor-pointer"
-        >
-          Verstanden
-        </button>
-      </div>
-    </div>
-  </div>
+  <HelpModal onClose={onClose} />
 );
 
 interface CityInspectModalProps {
@@ -131,7 +46,7 @@ export const CityInspectModal: React.FC<CityInspectModalProps> = ({ city, event,
             </div>
             <div className="text-xs text-[#a5dec0]">
               {event.isHomeReturn
-                ? 'Alle Pflichtziele besucht — die Weltreise ist vollendet.'
+                ? 'Alle Pflichtziele erledigt — die Reise ist vollendet.'
                 : event.remainingTargets === 0
                 ? 'Alle Pflichtziele erledigt! Jetzt zurück zum Startort!'
                 : `Noch ${event.remainingTargets} ${event.remainingTargets === 1 ? 'Ziel' : 'Ziele'} bis zur Heimkehr.`}
@@ -193,18 +108,30 @@ export const HandoffOverlay: React.FC<HandoffOverlayProps> = ({ nextPlayer, onRe
 
 interface GameOverModalProps {
   standings: ScoreBreakdown[];
+  winnerId: string | null;
+  finisherId: string | null;
   rounds: number;
+  isProbe?: boolean;
   onPlayAgain: () => void;
   onBackToMenu: () => void;
+  onPlayWithFriends?: () => void;
+  onJoinGame?: () => void;
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
   standings,
+  winnerId,
+  finisherId,
   rounds,
+  isProbe = false,
   onPlayAgain,
   onBackToMenu,
+  onPlayWithFriends,
+  onJoinGame,
 }) => {
-  const winner = standings[0];
+  const winnerRow = standings.find((r) => r.player.id === winnerId) ?? standings[0];
+  const finisherRow = finisherId ? standings.find((r) => r.player.id === finisherId) : undefined;
+  const tiedTop = standings.filter((r) => r.rank === 1);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -218,11 +145,19 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             className="mt-1.5 text-3xl font-semibold text-[#faf6ed]"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            {winner.player.name} gewinnt die Weltreise
+            {tiedTop.length > 1
+              ? `Gleichstand an der Spitze: ${tiedTop.map((t) => t.player.name).join(' & ')}`
+              : `${winnerRow.player.name} gewinnt ${GAME_NAME}`}
           </h2>
           <p className="mt-1 text-sm text-[#c4d3df] tabular-nums">
-            Endstand: {winner.totalScore} Punkte ({winner.player.visitedCityIds.length} besuchte
+            Endstand: {winnerRow.totalScore} Punkte ({winnerRow.player.visitedCityIds.length} besuchte
             Städte)
+            {finisherRow && finisherRow.player.id !== winnerRow.player.id && (
+              <>
+                {' · '}Erster am Heimatort: {finisherRow.player.name} (
+                {CITY_BY_ID[finisherRow.player.homeCityId].name})
+              </>
+            )}
           </p>
         </div>
 
@@ -281,23 +216,47 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           <button
             type="button"
             onClick={onBackToMenu}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#3a5368] px-4 py-2 text-sm font-medium text-[#d8e3ec] hover:border-white/50 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#3a5368] px-4 py-2 text-sm font-medium text-[#d8e3ec] hover:border-white/50 hover:text-white transition-colors cursor-pointer"
           >
             <Home className="h-4 w-4" />
             Zur Einrichtung
           </button>
-          <button
-            type="button"
-            onClick={onPlayAgain}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#e0a82e] px-5 py-2 text-sm font-semibold text-[#111820] hover:bg-[#eab847] transition-colors cursor-pointer"
-          >
-            <Play className="h-4 w-4 fill-current" />
-            Nochmal spielen
-          </button>
-        </div>
 
-        {/* Hidden accessibility fallback icon guard */}
-        <RotateCcw className="hidden" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isProbe && onJoinGame && (
+              <button
+                type="button"
+                onClick={onJoinGame}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#3a5368] bg-[#162736] px-4 py-2 text-sm font-semibold text-[#faf6ed] hover:border-[#e0a82e] transition-colors cursor-pointer"
+              >
+                <Smartphone className="h-4 w-4 text-[#7eb2ff]" />
+                {I18N.tutorial.joinGame}
+              </button>
+            )}
+            {isProbe && onPlayWithFriends && (
+              <button
+                type="button"
+                onClick={onPlayWithFriends}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#e0a82e] px-5 py-2 text-sm font-semibold text-[#111820] hover:bg-[#eab847] transition-colors cursor-pointer"
+              >
+                <Monitor className="h-4 w-4" />
+                {I18N.tutorial.playWithFriends}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onPlayAgain}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold transition-colors cursor-pointer ${
+                isProbe
+                  ? 'border border-[#3a5368] bg-[#162736] text-[#faf6ed] hover:border-[#e0a82e]'
+                  : 'bg-[#e0a82e] text-[#111820] hover:bg-[#eab847]'
+              }`}
+            >
+              <Play className="h-4 w-4 fill-current" />
+              {isProbe ? I18N.tutorial.retryProbe : 'Nochmal spielen'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

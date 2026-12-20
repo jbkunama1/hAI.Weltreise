@@ -1,9 +1,9 @@
-import { ADJACENCY, AIR_ADJACENCY } from '../data/worldData';
-import { MoveOption, Player } from '../types/game';
+import { ADJACENCY, AIR_ADJACENCY } from './worldData';
+import { MoveOption, Player } from './types';
 
 /**
- * Computes shortest step count between two cities using BFS.
- * Optionally includes air route hops (each treated as cost 1 when checking flight utility).
+ * Berechnet die kürzeste Schrittanzahl zwischen Städten via BFS.
+ * Optional inklusive Flugverbindungen (jeweils Kosten 1 für Heuristiken).
  */
 export function computeDistanceMap(fromCityId: string, includeAir = false): Record<string, number> {
   const dist: Record<string, number> = { [fromCityId]: 0 };
@@ -14,8 +14,8 @@ export function computeDistanceMap(fromCityId: string, includeAir = false): Reco
     const curr = queue[head++];
     const nextDist = dist[curr] + 1;
     const neighbors = includeAir
-      ? Array.from(new Set([...ADJACENCY[curr], ...AIR_ADJACENCY[curr]]))
-      : ADJACENCY[curr];
+      ? Array.from(new Set([...(ADJACENCY[curr] ?? []), ...(AIR_ADJACENCY[curr] ?? [])]))
+      : ADJACENCY[curr] ?? [];
 
     for (const n of neighbors) {
       if (dist[n] === undefined) {
@@ -28,12 +28,12 @@ export function computeDistanceMap(fromCityId: string, includeAir = false): Reco
 }
 
 /**
- * Computes all legal move destinations for a dice roll of `steps` (1..6).
- * Faithful to Weltreise rules:
- * - Move along route lines using exact `steps` (or fewer if you decide to stop directly on a target/home city —
- *   makes the game super fluid and avoids frustrating overshoots!).
- * - Never backtrack directly onto the previous city in the same turn.
- * - Cannot end directly on an occupied city unless it's your own home or a target city (keeps board clear without trapping).
+ * Ermittelt alle legalen Zielstädte für eine gewürfelte Augenzahl `steps` (1..6).
+ * Regeln:
+ * - Exakte Schrittzahl entlang von Land- und Seerouten (oder kürzer, falls eine eigene Zielstadt
+ *   bzw. nach Abschluss aller Ziele der eigene Heimatort direkt angesteuert wird).
+ * - Kein direktes Zurückgehen und kein Zyklus innerhalb desselben Zugs.
+ * - Kein Stehenbleiben auf fremdbesetzten Städten, außer es ist eine eigene Ziel- oder Heimatstadt.
  */
 export function computeReachableMoves(
   startCityId: string,
@@ -46,7 +46,6 @@ export function computeReachableMoves(
   const targetSet = new Set(targetCityIds);
   const mustReturnHome = allTargetsCompleted;
 
-  // Map cityId -> best MoveOption (preferring paths passing through a target city!)
   const bestByDest = new Map<string, MoveOption>();
 
   const scorePath = (path: string[]) => {
@@ -86,8 +85,7 @@ export function computeReachableMoves(
     if (remaining === 0) return;
 
     const prev = path.length >= 2 ? path[path.length - 2] : null;
-    for (const next of ADJACENCY[current]) {
-      // Do not backtrack immediately or cycle within the same move
+    for (const next of ADJACENCY[current] ?? []) {
       if (next === prev || path.includes(next)) continue;
       path.push(next);
       dfs(next, remaining - 1, path);
@@ -102,7 +100,60 @@ export function computeReachableMoves(
 }
 
 /**
- * Returns direct air destinations reachable from `currentCityId` using 1 Flugticket.
+ * Validiert einen konkreten Pfad gegen die Bewegungsregeln.
+ * Gibt null zurück, wenn ungültig, ansonsten die Fehlermeldung oder undefined bei Erfolg.
+ */
+export function validateMovePath(
+  path: string[],
+  startCityId: string,
+  steps: number,
+  targetCityIds: string[],
+  allTargetsCompleted: boolean,
+  homeCityId: string,
+  occupiedByOthers: Set<string>
+): string | null {
+  if (!Array.isArray(path) || path.length < 2) {
+    return 'Ungültiger Pfad: zu kurz.';
+  }
+  if (path[0] !== startCityId) {
+    return 'Ungültiger Pfad: Startstadt stimmt nicht überein.';
+  }
+  const moveSteps = path.length - 1;
+  if (moveSteps > steps) {
+    return 'Ungültiger Pfad: mehr Schritte als gewürfelt.';
+  }
+
+  const seen = new Set<string>([path[0]]);
+  for (let i = 1; i < path.length; i++) {
+    const prev = path[i - 1];
+    const curr = path[i];
+    if (seen.has(curr)) {
+      return 'Ungültiger Pfad: Stadt darf innerhalb eines Zuges nicht zweimal besucht werden.';
+    }
+    const neighbors = ADJACENCY[prev] ?? [];
+    if (!neighbors.includes(curr)) {
+      return `Ungültiger Pfad: keine Verbindung zwischen ${prev} und ${curr}.`;
+    }
+    seen.add(curr);
+  }
+
+  const targetSet = new Set(targetCityIds);
+  const dest = path[path.length - 1];
+  const isGoalStop = targetSet.has(dest) || (allTargetsCompleted && dest === homeCityId);
+
+  if (moveSteps < steps && !isGoalStop) {
+    return 'Ungültiger Pfad: vorzeitiges Stoppen ist nur auf einer eigenen Ziel- oder Heimatstadt erlaubt.';
+  }
+
+  if (occupiedByOthers.has(dest) && !isGoalStop) {
+    return 'Ungültiger Pfad: Zielstadt ist durch eine andere Spielfigur besetzt.';
+  }
+
+  return null;
+}
+
+/**
+ * Liefert direkte Flugziele vom aktuellen Flughafen (1 Flugticket).
  */
 export function computeFlightOptions(currentCityId: string): MoveOption[] {
   const destinations = AIR_ADJACENCY[currentCityId] ?? [];
@@ -115,7 +166,7 @@ export function computeFlightOptions(currentCityId: string): MoveOption[] {
 }
 
 /**
- * Computes which target cities a player wants to reach next (remaining targets, or home city if done).
+ * Liefert die aktuell relevanten Zielstädte (offene Pflichtziele oder Heimatort).
  */
 export function getActiveObjectives(player: Player): string[] {
   if (player.targetCityIds.length > 0) return player.targetCityIds;
@@ -123,7 +174,7 @@ export function getActiveObjectives(player: Player): string[] {
 }
 
 /**
- * Returns the nearest distance from `cityId` to any of the given `objectives`.
+ * Kürzeste Schrittdistanz von `cityId` zu einer der Zielstädte in `objectives`.
  */
 export function distanceToNearestObjective(
   cityId: string,
@@ -141,8 +192,8 @@ export function distanceToNearestObjective(
 }
 
 /**
- * Checks whether moving along `path` visits any of the player's target cities (or home when completed).
- * In Ravensburger Weltreise passing through or landing on a target city counts as visited!
+ * Prüft, welche eigenen Zielstädte auf `path` passiert oder erreicht werden.
+ * Sowohl Durchqueren als auch Landen wertet ein Ziel als besucht.
  */
 export function findVisitedAlongPath(
   path: string[],
