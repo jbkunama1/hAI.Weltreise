@@ -1,0 +1,6 @@
+{
+  "name": "Weltreise",
+  "description": "Das klassische Brettspiel als interaktive Onlineversion: Bereise die Welt, sammle Städtekarten in drei Regionen, nutze Flugtickets und Aktionskarten und kehre als Erster zum Startort zurück.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

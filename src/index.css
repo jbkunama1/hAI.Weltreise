@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-ocean-deep: #0d2233;
+  --color-ocean-mid: #143249;
+  --color-ocean-frame: #0c1721;
+  --color-land-ivory: #efe8d8;
+  --color-land-edge: #cfc2a6;
+  --color-region-red: #c83e37;
+  --color-region-green: #2e7d5b;
+  --color-region-orange: #d97724;
+  --color-flight-gold: #e0a82e;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes dice-tumble {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(-16deg) scale(1.08);
+  }
+  50% {
+    transform: rotate(14deg) scale(0.95);
+  }
+  75% {
+    transform: rotate(-8deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes target-ring {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.38);
+    opacity: 0.25;
+  }
+}
+
+@keyframes card-pop {
+  0% {
+    transform: translateY(14px) scale(0.97);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-target-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: target-ring 1.9s ease-in-out infinite;
+}
+
+.animate-card-pop {
+  animation: card-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-tumble,
+  .animate-target-ring,
+  .animate-card-pop {
+    animation: none !important;
+  }
+}
+
+/* Custom subtle scrollbars for atlas panels */
+.atlas-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.atlas-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.atlas-scroll::-webkit-scrollbar-thumb {
+  background: rgba(207, 194, 166, 0.24);
+  border-radius: 9999px;
+}
+.atlas-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(207, 194, 166, 0.4);
+}
