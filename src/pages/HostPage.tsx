@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
+  ArrowLeft,
   Bot,
   CheckCircle2,
   Clock,
@@ -44,7 +45,7 @@ import { WorldBoard } from '../components/WorldBoard';
 import { ACTION_CARD_META } from '../data/assets';
 import { useMultiplayerSocket } from '../hooks/useMultiplayerSocket';
 import { I18N, translateErrorToast } from '../i18n';
-import { soundEngine } from '../utils/audio';
+import { soundEngine, useSoundMute } from '../utils/audio';
 import {
   clearHostSession,
   loadHostSession,
@@ -66,19 +67,16 @@ export const HostPage: React.FC = () => {
   const [activeDiscovery, setActiveDiscovery] = useState<PublicDiscoveryEvent | null>(null);
   const [inspectedCityId, setInspectedCityId] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [demoSubMode, setDemoSubMode] = useState<DemoSubMode>('NONE');
-  const [muted, setMuted] = useState(() => soundEngine.muted);
-
-  const toggleMute = () => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundEngine.muted = next;
-      return next;
-    });
-  };
+  const [muted, toggleMute] = useSoundMute();
 
   const lastRollSeqRef = useRef(0);
   const lastDiscoveryIdRef = useRef<string | null>(null);
+  const lastLogIdRef = useRef<string | null>(null);
+  const lastQuizSoundKeyRef = useRef<string | null>(null);
+  const lastWinnerIdRef = useRef<string | null>(null);
+  const lastGameRoomRef = useRef<string | null>(null);
   const diceTimerRef = useRef<number | null>(null);
   const discoveryTimerRef = useRef<number | null>(null);
 
@@ -88,11 +86,12 @@ export const HostPage: React.FC = () => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'Escape') {
         setShowHelp(false);
+        setConfirmLeaveOpen(false);
         setInspectedCityId(null);
         setActiveDiscovery(null);
         setDemoSubMode('NONE');
       } else if (e.key.toLowerCase() === 'm') {
-        toggleMute();
+        soundEngine.toggleMute();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -156,13 +155,93 @@ export const HostPage: React.FC = () => {
     if (!disc || disc.id === lastDiscoveryIdRef.current) return;
     lastDiscoveryIdRef.current = disc.id;
     setActiveDiscovery(disc);
-    soundEngine.cityDiscovered();
+    if (!mp.publicState?.winnerId) {
+      if (disc.isHomeReturn) {
+        soundEngine.homeReturned();
+      } else {
+        soundEngine.cityDiscovered();
+      }
+    }
     if (discoveryTimerRef.current !== null) window.clearTimeout(discoveryTimerRef.current);
     discoveryTimerRef.current = window.setTimeout(() => {
       setActiveDiscovery(null);
       discoveryTimerRef.current = null;
     }, 4500);
-  }, [mp.publicState?.discovery]);
+  }, [mp.publicState?.discovery, mp.publicState?.winnerId]);
+
+  // Play card-draw jingle when a match starts on Beamer
+  useEffect(() => {
+    const pub = mp.publicState;
+    if (!pub) {
+      lastGameRoomRef.current = null;
+      lastLogIdRef.current = null;
+      lastWinnerIdRef.current = null;
+      lastQuizSoundKeyRef.current = null;
+      return;
+    }
+    if (lastGameRoomRef.current !== pub.roomCode) {
+      lastGameRoomRef.current = pub.roomCode;
+      lastLogIdRef.current = pub.logs[0]?.id ?? null;
+      if (pub.roundNumber <= 1 && !pub.winnerId) {
+        soundEngine.cardDraw();
+      }
+    }
+  }, [mp.publicState]);
+
+  // Play sounds for incoming player/bot moves, flights, and action cards via logs
+  useEffect(() => {
+    const logs = mp.publicState?.logs;
+    if (!logs || logs.length === 0) return;
+    const newest = logs[0];
+    if (newest.id === lastLogIdRef.current) return;
+
+    const prevId = lastLogIdRef.current;
+    lastLogIdRef.current = newest.id;
+    if (!prevId) return;
+
+    const idxPrev = logs.findIndex((l) => l.id === prevId);
+    const freshEntries = idxPrev > 0 ? logs.slice(0, Math.min(idxPrev, 4)) : [newest];
+
+    for (const entry of freshEntries) {
+      if (entry.kind === 'flight') {
+        soundEngine.flightTakeoff();
+      } else if (entry.kind === 'move') {
+        soundEngine.pawnStep();
+      } else if (entry.kind === 'action') {
+        if (entry.text.includes('Zielwechsel')) {
+          soundEngine.cardDraw();
+        } else {
+          soundEngine.actionCard();
+        }
+      }
+    }
+  }, [mp.publicState?.logs]);
+
+  // Play quiz prompt and result chimes on Beamer
+  useEffect(() => {
+    const quiz = mp.publicState?.activeQuiz;
+    if (!quiz) return;
+    const key = `${quiz.quizId}:${quiz.phase}`;
+    if (lastQuizSoundKeyRef.current === key) return;
+    lastQuizSoundKeyRef.current = key;
+    if (quiz.phase === 'QUESTION') {
+      soundEngine.quizPrompt();
+    } else if (quiz.phase === 'RESULT') {
+      if (quiz.isCorrect) {
+        soundEngine.quizCorrect();
+      } else {
+        soundEngine.quizWrong();
+      }
+    }
+  }, [mp.publicState?.activeQuiz]);
+
+  // Play celebratory victory fanfare when game ends
+  useEffect(() => {
+    const winnerId = mp.publicState?.winnerId ?? null;
+    if (!winnerId || lastWinnerIdRef.current === winnerId) return;
+    lastWinnerIdRef.current = winnerId;
+    soundEngine.victory();
+  }, [mp.publicState?.winnerId]);
 
   useEffect(() => {
     return () => {
@@ -221,11 +300,17 @@ export const HostPage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleMute}
-                aria-label={muted ? 'Ton einschalten' : 'Ton ausschalten'}
-                title={muted ? 'Ton einschalten (M)' : 'Ton ausschalten (M)'}
-                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[#3a5368] p-2.5 text-[#d8e3ec] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+                aria-label={muted ? 'Ton einschalten (Taste M)' : 'Ton stummschalten (Taste M)'}
+                aria-pressed={muted}
+                title={muted ? 'Ton einschalten (M)' : 'Ton stummschalten (M)'}
+                className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl border px-4 py-2 text-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer ${
+                  muted
+                    ? 'border-[#3a5368] text-[#9fb2c2] hover:border-white hover:text-white'
+                    : 'border-[#e0a82e]/60 bg-[#e0a82e]/15 text-[#ffd87a] hover:border-[#e0a82e]'
+                }`}
               >
                 {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}
+                <span>{muted ? 'Stumm' : 'Ton'}</span>
               </button>
               <button
                 type="button"
@@ -582,12 +667,10 @@ export const HostPage: React.FC = () => {
     if (demoSubMode === 'FLIGHT') {
       const res = await mp.sendAction({ type: 'FLY', payload: { cityId: move.cityId } });
       if (res.ok) {
-        soundEngine.flightTakeoff();
         setDemoSubMode('NONE');
       }
     } else if (demoPriv.turnStep === 'MOVING') {
-      const res = await mp.sendAction({ type: 'MOVE', payload: { path: move.path } });
-      if (res.ok) soundEngine.pawnStep();
+      await mp.sendAction({ type: 'MOVE', payload: { path: move.path } });
     }
   };
 
@@ -602,7 +685,6 @@ export const HostPage: React.FC = () => {
     if (!type) return;
     const res = await mp.sendAction({ type, payload: { targetPlayerId } });
     if (res.ok) {
-      soundEngine.actionCard();
       setDemoSubMode('NONE');
     }
   };
@@ -611,7 +693,6 @@ export const HostPage: React.FC = () => {
     if (!isDemoHumanTurn || demoSubMode !== 'ZIELWECHSEL') return;
     const res = await mp.sendAction({ type: 'PLAY_ZIELWECHSEL', payload: { cityId } });
     if (res.ok) {
-      soundEngine.actionCard();
       setDemoSubMode('NONE');
     }
   };
@@ -691,13 +772,34 @@ export const HostPage: React.FC = () => {
           <button
             type="button"
             onClick={toggleMute}
-            aria-label={muted ? 'Ton einschalten' : 'Ton ausschalten'}
-            title={muted ? 'Ton einschalten (M)' : 'Ton ausschalten (M)'}
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-[#3a5368] p-2.5 text-[#d8e3ec] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+            aria-label={muted ? 'Ton einschalten (Taste M)' : 'Ton stummschalten (Taste M)'}
+            aria-pressed={muted}
+            title={muted ? 'Ton einschalten (M)' : 'Ton stummschalten (M)'}
+            className={`inline-flex min-h-[48px] items-center gap-2 rounded-xl border px-3.5 py-2 text-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer ${
+              muted
+                ? 'border-[#3a5368] text-[#9fb2c2] hover:border-white hover:text-white'
+                : 'border-[#e0a82e]/60 bg-[#e0a82e]/15 text-[#ffd87a] hover:border-[#e0a82e]'
+            }`}
           >
             {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}
+            <span className="hidden xl:inline">{muted ? 'Stumm' : 'Ton'}</span>
           </button>
           <HelpButton size="lg" onClick={() => setShowHelp(true)} />
+          <button
+            type="button"
+            onClick={() => {
+              if (isDemoMode) {
+                void handleLeaveHost();
+              } else {
+                setConfirmLeaveOpen(true);
+              }
+            }}
+            aria-label="Beamer-Modus abbrechen und zur Startseite zurückkehren"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#3a5368] px-4 py-2 text-2xl text-[#d8e3ec] hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+          >
+            <ArrowLeft className="h-6 w-6" />
+            {isDemoMode ? 'Abbrechen' : 'Zurück'}
+          </button>
         </div>
       </header>
 
@@ -1069,6 +1171,51 @@ export const HostPage: React.FC = () => {
       </footer>
 
       {showHelp && <HelpModal beamerMode onClose={() => setShowHelp(false)} />}
+
+      {confirmLeaveOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="beamer-leave-title"
+          onClick={() => setConfirmLeaveOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl border border-[#3a5368] bg-[#122230] p-8 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2
+              id="beamer-leave-title"
+              className="text-3xl font-semibold text-[#faf6ed]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Beamer-Ansicht verlassen?
+            </h2>
+            <p className="mt-3 text-xl leading-relaxed text-[#b9cad8]">
+              Möchtest du die Beamer-Ansicht abbrechen und zur Startseite zurückkehren?
+            </p>
+            <div className="mt-7 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmLeaveOpen(false)}
+                className="min-h-[48px] rounded-xl border border-[#3a5368] px-6 py-3 text-xl font-semibold text-[#faf6ed] hover:border-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+              >
+                Weiterspielen
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLeaveOpen(false);
+                  void handleLeaveHost();
+                }}
+                className="min-h-[48px] rounded-xl bg-[#e0a82e] px-6 py-3 text-xl font-bold text-[#111820] hover:bg-[#eab847] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+              >
+                Ja, zurück
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {mp.gameOver && (
         <PublicGameOverModal

@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowRight, Check, Compass, Copy, Monitor, Play, Smartphone, Users } from 'lucide-react';
+import { ArrowRight, Check, Compass, Copy, Monitor, Play, Smartphone, Users, Volume2, VolumeX } from 'lucide-react';
 import { GAME_NAME } from '../../shared/engine';
 import { buildPlayJoinUrl } from '../../shared/multiplayer';
 import { HelpButton, HelpModal } from '../components/HelpModal';
 import { IntroOverlay, hasSeenIntro } from '../components/IntroOverlay';
 import { GAME_ASSETS } from '../data/assets';
+import { useSoundMute } from '../utils/audio';
 import { usePublicBaseUrl } from '../utils/publicUrl';
 
 export const LandingPage: React.FC = () => {
@@ -17,6 +18,7 @@ export const LandingPage: React.FC = () => {
   const [joinCode, setJoinCode] = useState('');
   const [copiedUrl, setCopiedUrl] = useState(false);
   const publicBaseUrl = usePublicBaseUrl();
+  const [muted, toggleMute] = useSoundMute();
 
   const cleanedCode = useMemo(
     () => joinCode.trim().toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 4),
@@ -73,7 +75,22 @@ export const LandingPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+            aria-pressed={muted}
+            title={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer ${
+              muted
+                ? 'border-[#304558] text-[#9fb2c2] hover:border-[#4b6a84] hover:text-white'
+                : 'border-[#e0a82e]/50 bg-[#e0a82e]/10 text-[#f5c249] hover:border-[#e0a82e]'
+            }`}
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            <span className="hidden sm:inline">{muted ? 'Stumm' : 'Ton'}</span>
+          </button>
           <button
             type="button"
             onClick={() => navigate('/admin')}

@@ -72,10 +72,17 @@ export const GameHeader: React.FC<GameHeaderProps> = ({
       <button
         type="button"
         onClick={onToggleMute}
-        aria-label={muted ? 'Ton einschalten' : 'Ton ausschalten'}
-        className="rounded-lg p-1.5 text-[#c6d4e0] hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+        aria-label={muted ? 'Ton einschalten (Taste M)' : 'Ton stummschalten (Taste M)'}
+        aria-pressed={muted}
+        title={muted ? 'Ton einschalten (M)' : 'Ton stummschalten (M)'}
+        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          muted
+            ? 'text-[#9fb2c2] hover:bg-white/10 hover:text-white'
+            : 'bg-white/5 text-[#f5c249] hover:bg-white/10'
+        }`}
       >
         {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        <span className="hidden sm:inline">{muted ? 'Stumm' : 'Ton'}</span>
       </button>
       <button
         type="button"

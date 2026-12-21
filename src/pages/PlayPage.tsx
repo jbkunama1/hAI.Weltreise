@@ -53,7 +53,7 @@ import { WorldBoard } from '../components/WorldBoard';
 import { ACTION_CARD_META } from '../data/assets';
 import { useMultiplayerSocket } from '../hooks/useMultiplayerSocket';
 import { I18N, TooltipPhaseId, translateErrorToast } from '../i18n';
-import { soundEngine } from '../utils/audio';
+import { soundEngine, useSoundMute } from '../utils/audio';
 import {
   clearPlayerSession,
   loadPlayerSession,
@@ -114,18 +114,10 @@ export const PlayPage: React.FC = () => {
   const [showInviteQr, setShowInviteQr] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const publicBaseUrl = usePublicBaseUrl();
-  const [muted, setMuted] = useState(() => soundEngine.muted);
+  const [muted, toggleMute] = useSoundMute();
   const [seenHints, setSeenHints] = useState<Partial<Record<TooltipPhaseId, boolean>>>(() =>
     loadSeenPhaseHints()
   );
-
-  const toggleMute = () => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundEngine.muted = next;
-      return next;
-    });
-  };
 
   const dismissPhaseHint = (phaseId: TooltipPhaseId) => {
     setSeenHints((prev) => {
@@ -138,6 +130,9 @@ export const PlayPage: React.FC = () => {
   const reconnectTriedRef = useRef(false);
   const lastTurnIdRef = useRef<string | null>(null);
   const lastDiscoveryIdRef = useRef<string | null>(null);
+  const lastQuizSoundKeyRef = useRef<string | null>(null);
+  const lastWinnerIdRef = useRef<string | null>(null);
+  const lastToastIdRef = useRef<number | null>(null);
   const rollTimerRef = useRef<number | null>(null);
   const discoveryTimerRef = useRef<number | null>(null);
 
@@ -225,7 +220,7 @@ export const PlayPage: React.FC = () => {
     setSubMode('NONE');
 
     if (activePlayer.id === priv.viewerPlayerId && !priv.winnerId) {
-      soundEngine.cardFlip();
+      soundEngine.turnNotify();
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         try {
           navigator.vibrate([120, 60, 120]);
@@ -251,14 +246,58 @@ export const PlayPage: React.FC = () => {
     lastDiscoveryIdRef.current = disc.id;
     if (disc.playerId === priv?.viewerPlayerId) {
       setActiveDiscovery(disc);
-      soundEngine.cityDiscovered();
+      if (!priv?.winnerId) {
+        if (disc.isHomeReturn) {
+          soundEngine.homeReturned();
+        } else {
+          soundEngine.cityDiscovered();
+        }
+      }
       if (discoveryTimerRef.current !== null) window.clearTimeout(discoveryTimerRef.current);
       discoveryTimerRef.current = window.setTimeout(() => {
         setActiveDiscovery(null);
         discoveryTimerRef.current = null;
       }, 3800);
     }
-  }, [priv?.discovery, priv?.viewerPlayerId]);
+  }, [priv?.discovery, priv?.viewerPlayerId, priv?.winnerId]);
+
+  // Quiz chimes on active player's phone
+  useEffect(() => {
+    const quiz = priv?.activeQuiz;
+    if (!quiz || !me || quiz.playerId !== me.id) return;
+    const key = `${quiz.quizId}:${quiz.phase}`;
+    if (lastQuizSoundKeyRef.current === key) return;
+    lastQuizSoundKeyRef.current = key;
+    if (quiz.phase === 'QUESTION') {
+      soundEngine.quizPrompt();
+    } else if (quiz.phase === 'RESULT') {
+      if (quiz.isCorrect) {
+        soundEngine.quizCorrect();
+      } else {
+        soundEngine.quizWrong();
+      }
+    }
+  }, [priv?.activeQuiz, me]);
+
+  // Victory fanfare when game ends
+  useEffect(() => {
+    const winnerId = priv?.winnerId ?? null;
+    if (!winnerId || lastWinnerIdRef.current === winnerId) return;
+    lastWinnerIdRef.current = winnerId;
+    soundEngine.victory();
+  }, [priv?.winnerId]);
+
+  // Subtle error knock on server rejection toast
+  useEffect(() => {
+    if (!mp.toast) {
+      lastToastIdRef.current = null;
+      return;
+    }
+    if (mp.toast.id !== lastToastIdRef.current) {
+      lastToastIdRef.current = mp.toast.id;
+      soundEngine.errorToast();
+    }
+  }, [mp.toast]);
 
   const reachableMoves = useMemo<MoveOption[]>(() => {
     if (!priv || !me || !isMyTurn) return [];
@@ -385,7 +424,7 @@ export const PlayPage: React.FC = () => {
     if (!isMyTurn || subMode !== 'ZIELWECHSEL') return;
     const res = await mp.sendAction({ type: 'PLAY_ZIELWECHSEL', payload: { cityId } });
     if (res.ok) {
-      soundEngine.actionCard();
+      soundEngine.cardDraw();
       setSubMode('NONE');
     }
   };
@@ -404,7 +443,7 @@ export const PlayPage: React.FC = () => {
               <ArrowLeft className="h-4 w-4" />
               Zurück
             </button>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs text-[#9fb2c2]">
                 {mp.connected ? (
                   <Wifi className="h-4 w-4 text-[#6fcf97]" />
@@ -413,6 +452,20 @@ export const PlayPage: React.FC = () => {
                 )}
                 {mp.connected ? 'Online' : 'Verbinde…'}
               </div>
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+                aria-pressed={muted}
+                title={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border p-2 transition-colors cursor-pointer ${
+                  muted
+                    ? 'border-[#324a60] text-[#9fb2c2] hover:text-white'
+                    : 'border-[#e0a82e]/50 bg-[#e0a82e]/10 text-[#f5c249]'
+                }`}
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
               <HelpButton size="sm" showLabel={false} onClick={() => setShowHelp(true)} />
             </div>
           </div>
@@ -554,6 +607,20 @@ export const PlayPage: React.FC = () => {
               >
                 <QrCode className="h-4 w-4" />
                 Einladen
+              </button>
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+                aria-pressed={muted}
+                title={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border p-2 transition-colors cursor-pointer ${
+                  muted
+                    ? 'border-[#3a5368] text-[#9fb2c2] hover:text-white'
+                    : 'border-[#e0a82e]/50 bg-[#e0a82e]/10 text-[#f5c249]'
+                }`}
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
               </button>
               <HelpButton size="sm" showLabel={false} onClick={() => setShowHelp(true)} />
               <button
@@ -945,8 +1012,14 @@ export const PlayPage: React.FC = () => {
             <button
               type="button"
               onClick={toggleMute}
-              aria-label={muted ? 'Ton einschalten' : 'Ton ausschalten'}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#324a60] p-2 text-[#a9bccb] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer"
+              aria-label={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+              aria-pressed={muted}
+              title={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] cursor-pointer ${
+                muted
+                  ? 'border-[#324a60] text-[#9fb2c2] hover:text-white'
+                  : 'border-[#e0a82e]/50 bg-[#e0a82e]/10 text-[#f5c249]'
+              }`}
             >
               {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
@@ -1259,7 +1332,10 @@ export const PlayPage: React.FC = () => {
                       <button
                         type="button"
                         disabled={!canPlay}
-                        onClick={() => setSubMode(isOpen ? 'NONE' : modeForCard)}
+                        onClick={() => {
+                          if (!isOpen) soundEngine.cardFlip();
+                          setSubMode(isOpen ? 'NONE' : modeForCard);
+                        }}
                         className="flex w-full items-center justify-between gap-3 text-left disabled:opacity-45 cursor-pointer"
                       >
                         <div>
@@ -1333,7 +1409,12 @@ export const PlayPage: React.FC = () => {
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => {
+                if (id === 'goals' && tab !== 'goals') {
+                  soundEngine.cardFlip();
+                }
+                setTab(id);
+              }}
               className={`flex flex-col items-center justify-center gap-1 py-3 text-xs font-semibold transition-colors cursor-pointer ${
                 active ? 'text-[#ffd87a] bg-[#162736]' : 'text-[#95aab9] hover:text-white'
               }`}

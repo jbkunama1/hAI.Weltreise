@@ -584,7 +584,7 @@ export class RoomManager {
       startingTickets: 3,
       startingActions: DEFAULT_STARTING_ACTIONS,
       inactivityMode: 'bot',
-      quizEnabled: false,
+      quizEnabled: true,
       quizLevel: 'einsteiger',
       demoMode: false,
       gameState: null,

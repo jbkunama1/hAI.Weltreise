@@ -21,8 +21,13 @@ import {
   createInitialState,
   defaultRng,
 } from '../../shared/engine';
+import {
+  CityTriviaItem,
+  TriviaAnswerOption,
+  pickLocalCityTrivia,
+} from '../../shared/triviaData';
 import { I18N, translateErrorToast } from '../i18n';
-import { soundEngine } from '../utils/audio';
+import { soundEngine, useSoundMute } from '../utils/audio';
 import { TutorialStepId, createProbeSession } from '../utils/probeGame';
 import {
   clearGameFromStorage,
@@ -30,16 +35,25 @@ import {
   saveGameToStorage,
 } from '../utils/storage';
 
+export interface LocalTriviaState {
+  question: CityTriviaItem;
+  playerId: string;
+  playerName: string;
+  selectedOption: TriviaAnswerOption | null;
+  isCorrect: boolean;
+}
+
 export function useGameController() {
   const [phase, setPhase] = useState<GamePhase>('TITLE_MENU');
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<GameState | null>(() => loadGameFromStorage());
   const [rolling, setRolling] = useState(false);
-  const [muted, setMuted] = useState(() => soundEngine.muted);
+  const [muted, toggleMute] = useSoundMute();
   const [showRules, setShowRules] = useState(false);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [inspectedCity, setInspectedCity] = useState<City | null>(null);
   const [discoveredEvent, setDiscoveredEvent] = useState<DiscoveredCityEvent | null>(null);
+  const [activeTrivia, setActiveTrivia] = useState<LocalTriviaState | null>(null);
   const [focusedCityId, setFocusedCityId] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [sidebarTab, setSidebarTab] = useState<'hand' | 'standings'>('hand');
@@ -53,6 +67,7 @@ export function useGameController() {
   const bannerTimerRef = useRef<number | null>(null);
   const pendingHandoffRef = useRef(false);
   const activeRngRef = useRef<Rng>(defaultRng);
+  const askedTriviaKeysRef = useRef<Set<string>>(new Set());
 
   const clearTimers = useCallback(() => {
     if (botTimerRef.current !== null) {
@@ -86,13 +101,7 @@ export function useGameController() {
     }
   }, [gameState, isProbeMode, phase]);
 
-  const toggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      soundEngine.muted = next;
-      return next;
-    });
-  }, []);
+  // Mute state is globally synced & persisted via useSoundMute() in audio.ts
 
   const currentPlayer = gameState ? gameState.players[gameState.currentPlayerIndex] : null;
   const isHumanTurn = Boolean(currentPlayer && !currentPlayer.isBot && phase === 'PLAYING');
@@ -136,9 +145,13 @@ export function useGameController() {
       for (const ev of events) {
         switch (ev.type) {
           case 'ACTION_REJECTED':
+            soundEngine.errorToast();
             showTransientBanner(translateErrorToast(ev.reason));
             break;
           case 'ROLLED':
+            if (actingPlayer.isBot) {
+              soundEngine.diceRoll();
+            }
             if (!ev.hasMoves) {
               showTransientBanner(`${actingPlayer.name} kann mit einer ${ev.value} nicht ziehen.`);
             } else if (!actingPlayer.isBot) {
@@ -157,7 +170,11 @@ export function useGameController() {
             }
             break;
           case 'ACTION_PLAYED':
-            soundEngine.actionCard();
+            if (ev.card === 'zielwechsel') {
+              soundEngine.cardDraw();
+            } else {
+              soundEngine.actionCard();
+            }
             if (!actingPlayer.isBot) {
               humanUsedSpecial = true;
             }
@@ -207,6 +224,9 @@ export function useGameController() {
       }
 
       if (!actingPlayer.isBot && (visitedCityId || returnedHome)) {
+        if (returnedHome && !gameOver) {
+          soundEngine.homeReturned();
+        }
         const displayCityId = visitedCityId ?? actingPlayer.homeCityId;
         setDiscoveredEvent({
           playerId: actingPlayer.id,
@@ -216,6 +236,27 @@ export function useGameController() {
           isHomeReturn: returnedHome,
           remainingTargets,
         });
+        if (visitedCityId && !returnedHome) {
+          const trivia = pickLocalCityTrivia(
+            visitedCityId,
+            askedTriviaKeysRef.current,
+            activeRngRef.current
+          );
+          if (trivia) {
+            askedTriviaKeysRef.current.add(`${trivia.city_id}::${trivia.frage}`);
+            setActiveTrivia({
+              question: trivia,
+              playerId: actingPlayer.id,
+              playerName: actingPlayer.name,
+              selectedOption: null,
+              isCorrect: false,
+            });
+          } else {
+            setActiveTrivia(null);
+          }
+        } else {
+          setActiveTrivia(null);
+        }
         setInspectedCity(CITY_BY_ID[displayCityId]);
       } else if (visitedCityId) {
         showTransientBanner(`${actingPlayer.name} erreicht ${CITY_BY_ID[visitedCityId].name}!`);
@@ -292,6 +333,7 @@ export function useGameController() {
       clearTimers();
       pendingHandoffRef.current = false;
       activeRngRef.current = defaultRng;
+      askedTriviaKeysRef.current.clear();
       setIsProbeMode(false);
       setTutorialStep('DONE');
       const fresh = createInitialState(config, defaultRng);
@@ -299,11 +341,12 @@ export function useGameController() {
       setRolling(false);
       setLocalTargetHints(config.showTargetHints);
       setDiscoveredEvent(null);
+      setActiveTrivia(null);
       setInspectedCity(null);
       setFocusedCityId(null);
       setSidebarTab('hand');
       setPhase('PLAYING');
-      soundEngine.cardFlip();
+      soundEngine.cardDraw();
     },
     [clearTimers]
   );
@@ -313,17 +356,19 @@ export function useGameController() {
     pendingHandoffRef.current = false;
     const { initialState, rng, firstTargetCityId } = createProbeSession();
     activeRngRef.current = rng;
+    askedTriviaKeysRef.current.clear();
     setIsProbeMode(true);
     setTutorialStep(1);
     setGameState(initialState);
     setRolling(false);
     setLocalTargetHints(true);
     setDiscoveredEvent(null);
+    setActiveTrivia(null);
     setInspectedCity(null);
     setFocusedCityId(firstTargetCityId);
     setSidebarTab('hand');
     setPhase('PLAYING');
-    soundEngine.cardFlip();
+    soundEngine.cardDraw();
   }, [clearTimers]);
 
   const handleResumeGame = useCallback(() => {
@@ -331,10 +376,12 @@ export function useGameController() {
     const loaded = loadGameFromStorage();
     if (!loaded) return;
     activeRngRef.current = defaultRng;
+    askedTriviaKeysRef.current.clear();
     setIsProbeMode(false);
     setTutorialStep('DONE');
     setGameState(loaded);
     setRolling(false);
+    setActiveTrivia(null);
     setLocalTargetHints(loaded.config.showTargetHints);
     setPhase(loaded.winnerId ? 'GAME_OVER' : 'PLAYING');
     soundEngine.cardFlip();
@@ -445,15 +492,66 @@ export function useGameController() {
   }, []);
 
   const handleInspectCity = useCallback((city: City) => {
+    soundEngine.cardFlip();
     setDiscoveredEvent(null);
+    setActiveTrivia(null);
     setInspectedCity(city);
   }, []);
+
+  const handleAnswerLocalTrivia = useCallback(
+    (option: TriviaAnswerOption) => {
+      if (!activeTrivia || activeTrivia.selectedOption !== null) return;
+      const isCorrect = option === activeTrivia.question.richtig;
+      setActiveTrivia({
+        ...activeTrivia,
+        selectedOption: option,
+        isCorrect,
+      });
+
+      const cityName = CITY_BY_ID[activeTrivia.question.city_id]?.name ?? activeTrivia.question.city_id;
+      if (isCorrect) {
+        soundEngine.quizCorrect();
+      } else {
+        soundEngine.quizWrong();
+      }
+      setGameState((prev) => {
+        if (!prev) return prev;
+        const player = prev.players.find((p) => p.id === activeTrivia.playerId);
+        if (!player) return prev;
+        const seq = prev.eventSeq + 1;
+        return {
+          ...prev,
+          players: prev.players.map((p) =>
+            p.id === activeTrivia.playerId && isCorrect
+              ? { ...p, quizBonus: (p.quizBonus ?? 0) + 1 }
+              : p
+          ),
+          logs: [
+            {
+              id: `log_${seq}`,
+              turn: prev.roundNumber,
+              playerName: player.name,
+              playerColor: player.colorHex,
+              kind: 'system' as const,
+              text: isCorrect
+                ? `beantwortet die Stadt-Trivia zu ${cityName} richtig (+1 Bonuspunkt)!`
+                : `liegt bei der Stadt-Trivia zu ${cityName} daneben (kein Abzug).`,
+            },
+            ...prev.logs,
+          ].slice(0, 60),
+          eventSeq: seq,
+        };
+      });
+    },
+    [activeTrivia]
+  );
 
   const handleCloseInspectModal = useCallback(() => {
     const shouldHandoff = pendingHandoffRef.current;
     pendingHandoffRef.current = false;
     setInspectedCity(null);
     setDiscoveredEvent(null);
+    setActiveTrivia(null);
     if (isProbeMode) {
       setTutorialStep((prev) => (prev === 4 ? 5 : prev));
     }
@@ -475,6 +573,7 @@ export function useGameController() {
     setTutorialStep('DONE');
     setPhase('TITLE_MENU');
     setDiscoveredEvent(null);
+    setActiveTrivia(null);
     setInspectedCity(null);
   }, [clearTimers]);
 
@@ -580,6 +679,7 @@ export function useGameController() {
     setShowLogDrawer,
     inspectedCity,
     discoveredEvent,
+    activeTrivia,
     focusedCityId,
     setFocusedCityId,
     statusBanner,
@@ -603,6 +703,7 @@ export function useGameController() {
     handleSwapCityCard,
     handleCancelSubMode,
     handleInspectCity,
+    handleAnswerLocalTrivia,
     handleCloseInspectModal,
     handleRevealHandoff,
     handleBackToMenu,

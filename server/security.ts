@@ -240,20 +240,36 @@ export function isOriginAllowed(
   return false;
 }
 
+export function isTrustProxyEnabled(trustProxyEnv: unknown = process.env.TRUST_PROXY): boolean {
+  if (
+    trustProxyEnv === undefined ||
+    trustProxyEnv === null ||
+    trustProxyEnv === '' ||
+    trustProxyEnv === 'false' ||
+    trustProxyEnv === '0'
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function getClientIpFromHeaders(
   headers: Record<string, string | string[] | undefined>,
-  fallbackAddress?: string
+  fallbackAddress?: string,
+  trustProxy: unknown = process.env.TRUST_PROXY
 ): string {
-  const cfIp = headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp.trim()) {
-    return cfIp.split(',')[0].trim();
-  }
-  const forwarded = headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
-  }
-  if (Array.isArray(forwarded) && forwarded.length > 0 && forwarded[0]) {
-    return forwarded[0].split(',')[0].trim();
+  if (isTrustProxyEnabled(trustProxy)) {
+    const cfIp = headers['cf-connecting-ip'];
+    if (typeof cfIp === 'string' && cfIp.trim()) {
+      return cfIp.split(',')[0].trim();
+    }
+    const forwarded = headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) {
+      return forwarded.split(',')[0].trim();
+    }
+    if (Array.isArray(forwarded) && forwarded.length > 0 && forwarded[0]) {
+      return forwarded[0].split(',')[0].trim();
+    }
   }
   return fallbackAddress || 'unknown';
 }

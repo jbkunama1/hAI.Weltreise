@@ -30,6 +30,17 @@ export const LocalGamePage: React.FC = () => {
     }
   }, [g, searchParams, setSearchParams]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key.toLowerCase() === 'm') {
+        g.toggleMute();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [g.toggleMute]);
+
   if (g.phase === 'TITLE_MENU' || !g.gameState || !g.currentPlayer) {
     const savedSummary = g.savedSnapshot
       ? `Runde ${g.savedSnapshot.roundNumber} · ${g.savedSnapshot.players.length} Reisende`
@@ -145,6 +156,8 @@ export const LocalGamePage: React.FC = () => {
         <CityInspectModal
           city={g.inspectedCity}
           event={g.discoveredEvent}
+          trivia={g.activeTrivia}
+          onAnswerTrivia={g.handleAnswerLocalTrivia}
           onClose={g.handleCloseInspectModal}
         />
       )}

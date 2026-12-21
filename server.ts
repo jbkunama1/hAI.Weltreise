@@ -17,13 +17,66 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+export function logJson(
+  level: 'info' | 'warn' | 'error',
+  message: string,
+  meta?: { roomCode?: string; [key: string]: unknown }
+) {
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level,
+    message,
+    ...(meta?.roomCode ? { roomCode: meta.roomCode } : {}),
+    ...Object.fromEntries(
+      Object.entries(meta || {}).filter(
+        ([k]) => k !== 'roomCode' && k !== 'playerName' && k !== 'playerNames'
+      )
+    ),
+  };
+  console.log(JSON.stringify(entry));
+}
+
+let activeHttpServer: http.Server | null = null;
+let activeSocketServer: ReturnType<typeof attachSocketServer> | null = null;
+
+process.on('unhandledRejection', (reason) => {
+  logJson('error', 'Unhandled Rejection', { reason: String(reason) });
+});
+
+process.on('uncaughtException', (err) => {
+  logJson('error', 'Uncaught Exception', { error: err.message, stack: err.stack });
+  try {
+    if (activeSocketServer) {
+      void activeSocketServer.close();
+    }
+    if (activeHttpServer) {
+      activeHttpServer.close();
+    }
+  } catch (e) {
+    // ignore
+  }
+  process.exit(1);
+});
+
 async function bootstrap() {
   const dataStore = getDataStore();
   ensureSeeded(dataStore);
 
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', true);
+
+  const trustProxyEnv = process.env.TRUST_PROXY;
+  const trustProxySetting =
+    trustProxyEnv !== undefined && trustProxyEnv !== ''
+      ? trustProxyEnv === 'true'
+        ? true
+        : trustProxyEnv === 'false'
+        ? false
+        : isNaN(Number(trustProxyEnv))
+        ? trustProxyEnv
+        : Number(trustProxyEnv)
+      : 1;
+  app.set('trust proxy', trustProxySetting);
 
   app.use(
     helmet({
@@ -33,8 +86,8 @@ async function bootstrap() {
             directives: {
               defaultSrc: ["'self'"],
               scriptSrc: ["'self'"],
-              styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-              fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+              styleSrc: ["'self'", "'unsafe-inline'"],
+              fontSrc: ["'self'", 'data:'],
               imgSrc: ["'self'", 'data:', 'blob:'],
               connectSrc: ["'self'", 'ws:', 'wss:'],
               objectSrc: ["'none'"],
@@ -76,8 +129,9 @@ async function bootstrap() {
 
   app.use('/api', createApiRouter(dataStore));
 
-  // Saubere JSON-Fehlerantwort bei abgelehnter CORS-Origin oder ungültigem JSON
-  app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
+  // Express-Fehler-Middleware (niemals Stacktraces an Clients, nur JSON { error: "internal" })
+  app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+    logJson('error', err.message || 'Internal error', { path: req.path });
     if (err?.message === 'Origin not allowed') {
       res.status(403).json({ error: 'Origin not allowed' });
       return;
@@ -86,11 +140,12 @@ async function bootstrap() {
       res.status(400).json({ error: 'Ungültiges JSON-Format.' });
       return;
     }
-    next(err);
+    res.status(500).json({ error: 'internal' });
   });
 
   const httpServer = http.createServer(app);
-  attachSocketServer(httpServer, { dataStore });
+  activeHttpServer = httpServer;
+  activeSocketServer = attachSocketServer(httpServer, { dataStore });
 
   if (IS_PROD) {
     const distDir = path.resolve(
@@ -124,11 +179,11 @@ async function bootstrap() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Globetrotter server running on http://0.0.0.0:${PORT}`);
+    logJson('info', `Globetrotter server running on http://0.0.0.0:${PORT}`);
   });
 }
 
 bootstrap().catch((err) => {
-  console.error('Failed to start Globetrotter server:', err);
+  logJson('error', 'Failed to start Globetrotter server', { error: err instanceof Error ? err.message : String(err) });
   process.exit(1);
 });

@@ -4,6 +4,7 @@ import { normalizePublicBaseUrl } from '../shared/multiplayer';
 import type { CityFactPatch, DataStore, QuestionPatch } from './db';
 import {
   cityFactPatchSchema,
+  getClientIpFromHeaders,
   isValidIsoDate,
   questionPatchSchema,
 } from './security';
@@ -22,6 +23,20 @@ export function createApiRouter(store: DataStore, options?: AdminRouterOptions) 
 
   // In-Memory-Rate-Limiter gegen Token-Brute-Force
   const failedAttempts = new Map<string, { count: number; resetAt: number }>();
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, bucket] of failedAttempts.entries()) {
+      if (bucket.resetAt <= now) {
+        failedAttempts.delete(ip);
+      }
+    }
+    if (failedAttempts.size > 10000) {
+      failedAttempts.clear();
+    }
+  }, 5 * 60 * 1000);
+  if (typeof cleanupTimer.unref === 'function') {
+    cleanupTimer.unref();
+  }
 
   const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
     const expected = getExpectedToken()?.trim();
@@ -32,7 +47,10 @@ export function createApiRouter(store: DataStore, options?: AdminRouterOptions) 
       return;
     }
 
-    const ip = req.ip || 'unknown';
+    if (failedAttempts.size > 10000) {
+      failedAttempts.clear();
+    }
+    const ip = getClientIpFromHeaders(req.headers as Record<string, string | string[] | undefined>, req.ip) || 'unknown';
     const now = Date.now();
     const bucket = failedAttempts.get(ip);
     if (bucket && bucket.resetAt > now && bucket.count >= 25) {

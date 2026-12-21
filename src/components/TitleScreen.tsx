@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Compass, Play, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
+import { Compass, Play, Plus, RotateCcw, Trash2, Users, Volume2, VolumeX } from 'lucide-react';
 import { GAME_ASSETS } from '../data/assets';
+import { useSoundMute } from '../utils/audio';
 import { HelpButton } from './HelpModal';
 import {
   BotDifficulty,
@@ -42,6 +43,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [startingTickets, setStartingTickets] = useState(3);
   const [passAndPlayCurtain, setPassAndPlayCurtain] = useState(true);
   const [showTargetHints, setShowTargetHints] = useState(true);
+  const [muted, toggleMute] = useSoundMute();
 
   const humanCount = players.filter((p) => !p.isBot).length;
 
@@ -105,7 +107,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {GAME_NAME}
         </span>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? 'Ton einschalten' : 'Ton stummschalten'}
+            aria-pressed={muted}
+            title={muted ? 'Ton einschalten (M)' : 'Ton stummschalten (M)'}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-2.5 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd166] transition-colors cursor-pointer ${
+              muted
+                ? 'border-[#304558] text-[#9fb2c2] hover:border-[#4b6a84] hover:text-white'
+                : 'border-[#e0a82e]/50 bg-[#e0a82e]/10 text-[#f5c249] hover:border-[#e0a82e]'
+            }`}
+          >
+            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            <span className="hidden sm:inline">{muted ? 'Stumm' : 'Ton'}</span>
+          </button>
           <HelpButton onClick={onOpenRules} />
         </div>
       </header>

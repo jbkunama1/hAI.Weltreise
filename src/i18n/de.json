@@ -103,8 +103,8 @@
             "text": "Nicht verbrauchte Flugtickets (Standard: 3 zu Beginn) zählen am Ende jeweils +1 Punkt."
           },
           {
-            "title": "−1 Punkt pro offenem Ziel & Weltwissen-Quiz",
-            "text": "Für jede noch unbesuchte Zielkarte wird 1 Punkt abgezogen. Ist das optionale Weltwissen-Quiz aktiv, bringt jede richtige Antwort +1 Bonuspunkt (bei falscher Antwort oder Zeitablauf gibt es keinen Abzug)."
+            "title": "−1 Punkt pro offenem Ziel & Stadt-Trivia",
+            "text": "Für jede noch unbesuchte Zielkarte wird 1 Punkt abgezogen. Bei jedem erreichten Ziel gibt es eine Stadt-Trivia-Bonusfrage: Jede richtige Antwort bringt +1 Bonuspunkt (bei falscher Antwort oder Zeitablauf gibt es keinen Abzug)."
           },
           {
             "title": "Wer gewinnt?",

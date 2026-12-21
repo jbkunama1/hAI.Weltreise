@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { io as ioClient, Socket } from 'socket.io-client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { computeDistanceMap, createSeededRng } from '../../shared/engine';
+import { CITIES, computeDistanceMap, createSeededRng } from '../../shared/engine';
+import { pickLocalCityTrivia } from '../../shared/triviaData';
 import type {
   ClientToServerEvents,
   RoomCreateAck,
@@ -297,15 +298,15 @@ describe('Datenschicht, Seed, Quiz-Flow & Admin-API', () => {
       latestPriv.set('p2', d);
     });
 
-    // Standardwert in Lobby muss quizEnabled === false sein
+    // Standardwert in Lobby muss quizEnabled === true sein (Bonusfragen immer aktiv)
     const created = await new Promise<RoomCreateAck>((resolve) =>
       host.emit('room:create', { cardsPerRegion: 2 }, resolve)
     );
     expect(created.ok).toBe(true);
-    expect(created.lobby?.quizEnabled).toBe(false);
+    expect(created.lobby?.quizEnabled).toBe(true);
     const code = created.code!;
 
-    // Quiz einschalten
+    // Quiz-Stufe auf Profi setzen
     const settingsRes = await new Promise<{ ok: boolean }>((resolve) =>
       host.emit('room:updateSettings', { quizEnabled: true, quizLevel: 'profi' }, resolve)
     );
@@ -429,5 +430,26 @@ describe('Datenschicht, Seed, Quiz-Flow & Admin-API', () => {
     // Nach Reveal-Pause verschwindet activeQuiz und Spiel läuft weiter
     await new Promise((r) => setTimeout(r, 70));
     expect((latestHostPub as unknown as ServerStatePublicPayload).activeQuiz).toBeNull();
+  });
+
+  it('bietet für alle 60 Städte mindestens eine aktive Stadt-Trivia-Bonusfrage im lokalen Modus und im Seed', () => {
+    const store = createDataStore({ driver: 'memory' });
+    cleanups.push(() => store.close());
+    seedDatabase(store);
+
+    const rng = createSeededRng(123);
+    expect(CITIES).toHaveLength(60);
+
+    for (const city of CITIES) {
+      const localPick = pickLocalCityTrivia(city.id, new Set(), rng);
+      expect(localPick, `Lokale Trivia fehlt für Stadt ${city.id}`).not.toBeNull();
+      expect(localPick?.city_id).toBe(city.id);
+      expect(localPick?.aktiv).toBe(1);
+
+      const seededActive = store.questions
+        .listByCityId(city.id)
+        .filter((q) => q.aktiv === 1);
+      expect(seededActive.length, `Seed-Trivia fehlt für Stadt ${city.id}`).toBeGreaterThanOrEqual(1);
+    }
   });
 });
